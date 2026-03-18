@@ -149,7 +149,7 @@ This phase is about learning the toolchain, not building features.
 
 ## Phase 0 — Project Scaffold
 
-**Status:** 🔄 In progress
+**Status:** ✅ Complete
 
 **Goal**: A clean, version-controlled project skeleton that every future phase builds on.
 
