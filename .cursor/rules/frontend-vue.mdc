@@ -1,0 +1,41 @@
+---
+description: rMoney frontend — Vue 3 patterns, Pinia, TanStack Query, Tauri, UI conventions
+globs: frontends/**/*.{ts,vue}
+alwaysApply: false
+---
+
+# Frontend Vue 3 Conventions
+
+## Component Style
+- Always use `<script setup lang="ts">` (Composition API) — never Options API
+- One component per file; filename matches component name in PascalCase
+- Pages live in `src/pages/`, reusable components in `src/components/`
+
+## State Management (Pinia)
+- One store per domain: `useFinanceStore`, `useInvestmentStore`, `useSettingsStore`
+- Stores hold server-state shape only; server data is fetched via TanStack Query
+
+## Data Fetching (TanStack Query)
+- All API calls go through TanStack Query — never fetch directly in components
+- Define query/mutation functions in `src/api/` alongside typed response interfaces
+```typescript
+// ✅ GOOD
+const { data: transactions } = useQuery({
+  queryKey: ['transactions'],
+  queryFn: () => api.getTransactions(),
+})
+```
+
+## UI Components
+- Use shadcn-vue components first before writing custom ones
+- Dark mode is always supported — use Tailwind's `dark:` variants, never hardcode colours
+- All layouts must be responsive — use Tailwind's `sm:`, `md:`, `lg:` breakpoints
+- Every destructive action (delete, clear, remove) must show a confirmation dialog before executing
+
+## Tauri
+- File open/save dialogs use Tauri's `dialog` plugin — never `<input type="file">` for desktop
+- Backend URL is read from a Pinia settings store (configurable, not hardcoded)
+
+## Error Handling
+- Show a toast notification for API errors — never silently swallow them
+- When the backend is unreachable, display a persistent "Backend offline" banner and disable write actions

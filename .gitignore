@@ -1,0 +1,59 @@
+# ── Python ────────────────────────────────────────────────────────────────────
+backend/.venv/
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+*.egg
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ── pip-tools ─────────────────────────────────────────────────────────────────
+# requirements.txt is generated — keep requirements.in, ignore the output
+# (comment this out if you prefer to commit the pinned lock file)
+# backend/requirements.txt
+
+# ── SQLite databases ───────────────────────────────────────────────────────────
+*.db
+*.db-shm
+*.db-wal
+
+# ── PyInstaller ───────────────────────────────────────────────────────────────
+packaging/build/
+packaging/dist/
+
+# ── Node / npm ────────────────────────────────────────────────────────────────
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ── Vite build output ─────────────────────────────────────────────────────────
+frontends/*/dist/
+
+# ── Tauri / Rust ──────────────────────────────────────────────────────────────
+src-tauri/target/
+*.pdb
+
+# ── Environment & secrets ─────────────────────────────────────────────────────
+.env
+.env.*
+config.toml
+!config.example.toml
+
+# ── IDE ───────────────────────────────────────────────────────────────────────
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.suo
+*.user
+
+# ── OS ────────────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini

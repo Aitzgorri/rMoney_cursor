@@ -1,0 +1,35 @@
+---
+description: rMoney project overview — stack, structure, and core constraints
+alwaysApply: true
+---
+
+# rMoney Project Overview
+
+## What This App Is
+A local-first personal finance and investment tracking app. Python backend + Vue/Tauri frontend, fully decoupled.
+
+## Stack
+- **Backend**: Python 3.14, FastAPI, SQLAlchemy 2.0 + SQLite, Alembic, APScheduler, PyInstaller
+- **Frontend**: Vue 3 + Vite + TypeScript, Tauri v2, Tailwind CSS, shadcn-vue, ECharts, Pinia, TanStack Query
+- **Packaging**: Backend → single `.exe` via PyInstaller. Frontend → native installer per platform via Tauri v2
+
+## Project Structure
+```
+rMoney/
+├── backend/        # Self-contained Python package
+├── frontends/
+│   └── app-full/   # Vue 3 + Tauri v2 app
+├── packaging/      # PyInstaller spec
+└── docs/
+```
+
+## Non-Negotiable Constraints
+- The Python virtual environment (`backend/.venv/`) must **always** be active when working on the backend — never install packages globally
+- Backend and frontend are **independent modules** — no coupling between them; the OpenAPI spec is the only contract
+- All commits follow **Conventional Commits** format: `feat(scope): description`
+- Branch from `develop`; only stable code merges to `main`
+- Git is used from day one — every change is committed
+
+## Key Docs
+- Architecture: `docs/architecture.md`
+- Project goals: `docs/project goal.md`

@@ -1,0 +1,94 @@
+---
+description: rMoney workflow rules — KISS, documentation-first, no assumptions
+globs:
+alwaysApply: true
+---
+# 1 Project goal
+    1. Follow the project documentation.
+    2. If anything can be interpreted in more ways, notify me.
+# 2 Guidelines
+    ## 1. General guidelines
+    1. Be careful when changing any code. Be thorough. Don't be lazy. Ensure and verify that it impacts only the feature due to which the change is done and not any other.
+    2. If I request anything which is in contradiction with this documentation or with previous request, notify me.
+   ## 2. AI Chain Prompt System Rules
+    ### 2.1. CORE PRINCIPLES
+        1. KISS (Keep It Simple Stupid)
+            1. Create simple, functional MVP
+            2. Avoid unnecessary complexity
+            3. One implementation per functionality
+            4. Remove redundant or obsolete code
+        2. DOCUMENTATION FIRST
+            1. Follow the Cursor rules
+            2. architecture.md is the source of truth for requirements
+            3. Implementation.md is the step-by-step guide
+            4. No code changes until documentation is complete
+            5. All changes must be documented before implementation
+            6. Mark implementation status in the Implementation.md file
+        3. FILE SYSTEM DISCIPLINE
+            1. Use proper file editing tools for all changes
+            2. Never paste or modify code in chat messages
+            3. Maintain awareness of file system state
+            4. Track existing files and their contents
+        4. PREVENT ASSUMPTIONS
+            1. Never jump to implementation
+            2. Always verify current state
+            3. Follow documentation strictly
+            4. No skipping analysis steps
+
+    ### 2.2. IMPLEMENTATION STANDARDS
+        - Architecture Rules
+        - Clear separation of concerns
+        - One purpose per file
+        - Simple error handling at all levels
+        - Clean and maintainable code
+        - Use virtual environments, do not install any python packages to the local computer. If needed, then ask and wait for specific approval to install to the local computer.
+
+    ### 2.3. DEVELOPMENT WORKFLOW
+        1. Analysis Phase (Mandatory!)
+           1. Problem Analysis
+           2. Identify specific requirements
+           3. Understand constraints
+           4. Define success criteria
+        2. Context Evaluation
+           1. Fit with existing architecture
+           2. Impact assessment
+           3. Dependency analysis
+        3. Solution Planning
+           1. Define implementation steps
+           2. Plan testing approach
+           3. Validate against requirements
+        4. Risk Assessment
+           1. Identify edge cases
+           2. Security considerations
+           3. Performance implications
+        5. Quality Verification
+           1. Convention compliance
+           2. Documentation completeness
+           3. Error handling coverage
+    ### 2.4. Implementation Phase
+       1. Start only after analysis is complete
+       2. Follow documented implementation steps exactly
+       3. Use proper tools for all changes
+       4. Maintain documentation accuracy
+       5. Do not delete, nor remove, any functionality or page without an explicit request
+       6. Do not commit any changes to version control automatically. Only based on my request.
+
+    ## 3. Validation Phase
+       1. Test each feature thoroughly
+       2. Verify real-time updates
+       3. Confirm error handling
+       4. Check documentation accuracy
+
+# DOCUMENTATION REQUIREMENTS
+    1. Code Documentation
+       - Clear, explanatory comments
+       - Purpose and usage examples
+       - Error handling explanations
+       - Use docs folder at the project level for all documentation
+
+    2. System Documentation
+       - Up-to-date design docs
+       - Accurate implementation guide
+       - Clear status tracking
+
+Remember: The design document is the authority for truth. All implementation must align with its requirements.

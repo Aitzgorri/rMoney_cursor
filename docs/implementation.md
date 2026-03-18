@@ -1,0 +1,439 @@
+# rMoney — Implementation Guide
+
+## Overview
+
+This guide describes the step-by-step sequence for building rMoney. Each phase produces a working, testable increment. Always work on a `feature/<name>` branch off `develop` and merge back when the phase is complete.
+
+### Status Legend
+
+| Marker | Meaning |
+|---|---|
+| `⬜ Not started` | Work has not begun |
+| `🔄 In progress` | Currently being worked on |
+| `✅ Complete` | Finished and verified |
+| `⏸ Blocked` | Cannot proceed — dependency or decision pending |
+
+---
+
+## Prerequisites — Developer Machine Setup
+
+**Status:** ✅ Complete
+
+These are the only tools that must be installed globally on your computer. Everything else (Python packages, Node packages) stays inside the project folders and never touches the global system.
+
+### Required (install once)
+
+| Tool | Purpose | Where to get it |
+|---|---|---|
+| **Python 3.14** | Needed to create the backend virtual environment | [python.org/downloads](https://www.python.org/downloads/) |
+| **Node.js LTS** | Needed to run Vue, Vite, and the Tauri build CLI | [nodejs.org](https://nodejs.org/) |
+| **Rust (via rustup)** | Needed by Tauri to compile the native app wrapper at build time | [rustup.rs](https://rustup.rs/) |
+| **Git** | Version control | [git-scm.com](https://git-scm.com/) |
+
+### Usually already present (Windows)
+
+| Tool | Notes |
+|---|---|
+| **WebView2 runtime** | Tauri uses Edge's WebView2 to render the app window. Pre-installed on Windows 11 and most Windows 10 machines. If missing, download from [microsoft.com/edge/webview2](https://developer.microsoft.com/microsoft-edge/webview2/) |
+
+### Optional (only needed for Android builds)
+
+| Tool | Notes |
+|---|---|
+| **Android Studio + Android SDK** | Only required when building the Android `.apk`. Large install — defer until Phase 16 |
+
+### Verify your setup
+
+After installing, confirm everything is available:
+
+```powershell
+python --version      # should show 3.14.x
+node --version        # should show 20.x or higher (LTS)
+npm --version         # comes with Node
+rustc --version       # should show 1.7x or higher
+cargo --version       # comes with Rust
+git --version         # should show 2.x or higher
+```
+
+### What stays inside the project (never global)
+
+- All Python packages (FastAPI, SQLAlchemy, etc.) → `backend/.venv/`
+- PyInstaller and pip-tools → `backend/.venv/`
+- Vue, Vite, Tailwind, Tauri CLI, etc. → `frontends/app-full/node_modules/`
+
+---
+
+## MVP — Proof of Concept
+
+**Status:** ✅ Complete
+
+**Goal**: The smallest possible working app that proves the full development → build → install cycle works end to end. No investment features, no import/export, no scheduler, no authentication. Just one bank account, the ability to record income and expense transactions, and a simple list view. Both the backend and frontend are packaged and installed as real native apps.
+
+This phase is about learning the toolchain, not building features.
+
+---
+
+### MVP Step 1 — Backend
+
+**Status:** ✅ Complete
+
+1. Create `backend/` folder, set up Python virtual environment (`backend/.venv/`)
+2. Install minimal dependencies: FastAPI, Uvicorn, SQLAlchemy 2.0, Pydantic v2
+3. Create `backend/database.py` — SQLite engine, two tables only:
+   - `accounts` (id, name, currency)
+   - `transactions` (id, account_id, date, amount, type: income/expense, description)
+4. Create `backend/main.py` with three endpoints:
+   - `GET /accounts` — list all accounts
+   - `GET /transactions` — list all transactions (newest first)
+   - `POST /transactions` — add a new transaction
+5. Seed one default account ("My Bank Account", EUR) on first run
+6. Verify: run with `uvicorn backend.main:app`, open `http://localhost:8000/docs`, add a transaction manually via the Swagger UI
+
+---
+
+### MVP Step 2 — Package Backend as Single Executable
+
+**Status:** ✅ Complete
+
+1. Install PyInstaller into the venv
+2. Write `packaging/backend.spec` — minimal spec bundling `main.py` and the SQLite database path
+3. Run PyInstaller: `pyinstaller packaging/backend.spec`
+4. Test the `.exe`: double-click it, confirm the API starts and the Swagger UI is reachable at `http://localhost:8000/docs`
+5. Verify: the `.exe` runs on a machine with no Python installed
+
+---
+
+### MVP Step 3 — Frontend
+
+**Status:** ✅ Complete
+
+1. Scaffold a Vue 3 + Vite + TypeScript project in `frontends/app-full/`
+2. Install Tailwind CSS and configure it (basic styling only — no shadcn-vue yet)
+3. Build a single page with three elements:
+   - A form: date, amount, type (Income / Expense dropdown), description → Submit button
+   - A transaction list below the form showing all recorded transactions (newest first)
+   - A running balance displayed above the list
+4. Connect the form and list to the backend via `fetch` calls to `POST /transactions` and `GET /transactions`
+5. Verify: `npm run dev` opens in the browser, transactions can be added and appear in the list
+
+---
+
+### MVP Step 4 — Wrap Frontend in Tauri
+
+**Status:** ✅ Complete
+
+1. Initialise Tauri v2 inside `frontends/app-full/` (`npm run tauri init`)
+2. Configure `src-tauri/tauri.conf.json` with app name "rMoney", version "0.1.0"
+3. Run `npm run tauri dev` — the app opens in its own native window (not a browser)
+4. Build the installer: `npm run tauri build`
+5. Install the generated `.exe` / `.msi` on Windows
+6. Verify: rMoney appears in the Start Menu, opens in its own window, and works correctly
+
+---
+
+### MVP Step 5 — Run Both Together
+
+**Status:** ✅ Complete
+
+1. Start the backend `.exe` (packaged binary from MVP Step 2)
+2. Open the installed Tauri frontend app
+3. Add a few income and expense transactions
+4. Confirm the balance updates correctly
+5. Close both apps, reopen — confirm all transactions are still there (SQLite persisted correctly)
+6. Uninstall the frontend via Add/Remove Programs; delete the backend `.exe`
+7. Confirm nothing is left behind
+
+**MVP complete.** You now understand the full development → build → install → uninstall cycle.
+
+---
+
+## Phase 0 — Project Scaffold
+
+**Status:** 🔄 In progress
+
+**Goal**: A clean, version-controlled project skeleton that every future phase builds on.
+
+1. Initialise git repository (`git init`) at the `rMoney/` root
+2. Create the full folder structure as documented in `architecture.md`
+3. Create `.gitignore` covering Python, Node, Tauri/Rust, PyInstaller, IDE, and sensitive files
+4. Create a root `README.md` with a brief project description and links to `docs/`
+5. Make the initial commit on `main`, then create and switch to `develop`
+
+---
+
+## Phase 1 — Backend Skeleton
+
+**Status:** ⬜ Not started
+
+**Goal**: A running FastAPI server that starts cleanly, reads config, and responds to a health check.
+
+1. Set up Python virtual environment (`backend/.venv/`) and install `pip-tools`
+2. Create `requirements.in` with initial direct dependencies (FastAPI, Uvicorn, SQLAlchemy, Alembic, Pydantic v2, structlog)
+3. Generate `requirements.txt` via `pip-compile` and sync the venv
+4. Create `backend/main.py` — FastAPI app with a single `GET /health` endpoint
+5. Create `backend/config.py` — reads `config.toml` from the app config directory; creates it with defaults on first run
+6. Create `backend/database.py` — SQLAlchemy engine with WAL mode enabled, session factory
+7. Verify: `uvicorn backend.main:app --reload` starts and `/health` returns `200 OK`
+
+---
+
+## Phase 2 — Database Models and Migrations
+
+**Status:** ⬜ Not started
+
+**Goal**: All tables defined in code and applied to a real SQLite database via Alembic.
+
+1. Configure Alembic (`alembic init`, point to `backend/database.py`)
+2. Create SQLAlchemy models in `backend/models/` in dependency order:
+   - `settings`, `accounts`, `payees`, `categories`, `budget_categories`
+   - `transactions`, `recurrences`
+   - `plans`
+   - `assets`, `asset_prices`, `dividend_events`
+   - `portfolios`, `portfolio_memberships`, `investment_transactions`
+   - `import_profiles`
+3. Generate and apply the initial migration (`alembic revision --autogenerate`)
+4. Verify: migration runs cleanly and all tables exist in the SQLite file
+
+---
+
+## Phase 3 — Finance Routers (Income & Expenses)
+
+**Status:** ⬜ Not started
+
+**Goal**: Full CRUD API for the personal finance side of the app.
+
+1. Implement routers and Pydantic schemas for:
+   - Accounts
+   - Payees
+   - Categories and budget categories
+   - Transactions (create, read, update, delete, list with filters)
+   - Recurrences (recurring transaction templates)
+2. Implement budget plans router (recurring and one-off modes)
+3. Write pytest tests for each router
+4. Verify: all finance endpoints work via FastAPI's auto-generated docs (`/docs`)
+
+---
+
+## Phase 4 — Investment Routers
+
+**Status:** ⬜ Not started
+
+**Goal**: Full API for portfolios, assets, and investment transactions.
+
+1. Implement routers and schemas for:
+   - Assets (stocks, crypto, cash — with `asset_type`)
+   - Portfolios (hierarchical, self-referencing)
+   - Portfolio memberships (many-to-many asset ↔ portfolio)
+   - Investment transactions (buy/sell/transfer with fees and portfolio assignments)
+2. Write pytest tests for each router
+3. Verify: portfolio tree and investment transaction endpoints work correctly
+
+---
+
+## Phase 5 — Market Data Service
+
+**Status:** ⬜ Not started
+
+**Goal**: Automatic price, dividend, and FX rate updates running on a schedule.
+
+1. Add `yfinance`, `httpx`, `APScheduler` to `requirements.in`
+2. Create `backend/services/market_data.py`:
+   - Fetch stock prices and dividend events via `yfinance`
+   - Fetch crypto prices via CoinGecko REST API (using `httpx`)
+   - Fetch FX rates via `yfinance`
+   - Mark prices as stale on fetch failure; never crash the scheduler
+3. Create `backend/scheduler.py` — APScheduler with configurable interval job
+4. Add manual "refresh now" endpoint
+5. Verify: prices update on schedule; stale flag set correctly when API is unavailable
+
+---
+
+## Phase 6 — Import / Export
+
+**Status:** ⬜ Not started
+
+**Goal**: Users can move data in and out of rMoney.
+
+1. Implement export endpoints (CSV and JSON) for transactions and investment history
+2. Implement import service:
+   - CSV column mapping with saved profiles (`import_profiles` table)
+   - OFX/QFX parsing using `ofxparse`
+   - JSON round-trip import
+   - Duplicate detection and dry-run preview
+   - Investment transaction import (brokerage trade history)
+3. Verify: export → import round-trip produces identical data
+
+---
+
+## Phase 7 — Database Backup and Logging
+
+**Status:** ⬜ Not started
+
+**Goal**: The app protects user data automatically and logs all activity.
+
+1. Add daily backup APScheduler job — copies `.db` to `backups/` with timestamp, prunes files older than 30 days
+2. Add manual backup endpoint
+3. Configure `structlog` with daily rotating file handler, 30-day retention, redaction of sensitive fields
+4. Expose log level as a configurable setting
+5. Verify: backup files are created daily; logs rotate correctly
+
+---
+
+## Phase 8 — Authentication and Network Mode
+
+**Status:** ⬜ Not started
+
+**Goal**: The backend can be accessed securely from other devices on the network.
+
+1. Add `python-jose` to `requirements.in`
+2. Implement login endpoint that issues a JWT token
+3. Add token validation middleware — all endpoints require a valid token when network mode is enabled
+4. Add network mode toggle to `config.toml` and Settings API
+5. Resolve TLS approach (self-signed cert or LAN HTTP — see `architecture.md` TBD)
+6. Verify: localhost mode works without a token; network mode rejects unauthenticated requests
+
+---
+
+## Phase 9 — PyInstaller Packaging (Backend)
+
+**Status:** ⬜ Not started
+
+**Goal**: The backend ships as a single executable file.
+
+1. Add PyInstaller to `requirements.in`
+2. Write `packaging/backend.spec` — includes all data files, `config.toml` logic, and Alembic migrations
+3. Build and test the `.exe` on Windows
+4. Verify: the packaged binary starts, runs migrations, serves the API, and shuts down cleanly
+
+---
+
+## Phase 10 — Frontend Skeleton (Vue + Tauri)
+
+**Status:** ⬜ Not started
+
+**Goal**: A running Tauri app window that connects to the backend.
+
+1. Scaffold Vue 3 + Vite + TypeScript project in `frontends/app-full/`
+2. Initialise Tauri v2 (`npm run tauri init`)
+3. Install and configure Tailwind CSS, shadcn-vue, Vue Router, Pinia, TanStack Query
+4. Create page stubs: Dashboard, Finance, Budget, Investments, Settings
+5. Create a Pinia settings store for backend URL (configurable)
+6. Connect TanStack Query to the backend `/health` endpoint
+7. Implement "Backend offline" banner — shown when the health check fails
+8. Verify: `npm run tauri dev` opens a native window; health check status is displayed
+
+---
+
+## Phase 11 — First-Run Wizard
+
+**Status:** ⬜ Not started
+
+**Goal**: New users are guided through setup before seeing any data.
+
+1. Detect first run (no `config.toml` exists)
+2. Implement wizard steps: locale → base currency → data directory → network mode → confirm
+3. Write chosen values to `config.toml` and the `settings` database table
+4. Verify: wizard runs on first launch and is skippable/re-runnable from Settings
+
+---
+
+## Phase 12 — Dashboard Page
+
+**Status:** ⬜ Not started
+
+**Goal**: Users see their financial position at a glance on launch.
+
+1. Implement net worth summary with trend spark line
+2. Implement recent transactions list with quick-add button
+3. Implement budget status (current month actual vs plan per category)
+4. Implement portfolio value summary and day change
+5. Implement upcoming items (recurring transactions due, dividend pay dates)
+6. Implement price update status indicator (last updated / stale warning)
+7. Verify: dashboard loads and updates correctly with real backend data
+
+---
+
+## Phase 13 — Finance Pages
+
+**Status:** ⬜ Not started
+
+**Goal**: Users can fully manage income, expenses, accounts, and categories.
+
+1. Transactions list with search, date range filter, and category filter
+2. Transaction entry form (with payee autocomplete, category picker, account picker)
+3. Recurring transactions management
+4. Accounts management page
+5. Categories and budget categories management
+6. Budget plans page (recurring and one-off plan creation)
+7. Budget vs actual report view
+
+---
+
+## Phase 14 — Investment Pages
+
+**Status:** ⬜ Not started
+
+**Goal**: Users can manage portfolios and track investment performance.
+
+1. Portfolio tree view (hierarchical, collapsible)
+2. Asset list with live prices, stale indicators, and day change
+3. Investment transaction entry (buy/sell/transfer with portfolio assignment)
+4. Portfolio performance charts (ECharts — value over time, allocation breakdown)
+5. Dividend calendar view
+6. Asset detail page (price history chart, dividend history)
+
+---
+
+## Phase 15 — Settings and Import/Export Pages
+
+**Status:** ⬜ Not started
+
+**Goal**: All app configuration and data management is accessible from one place.
+
+1. General settings (base currency, locale, theme, dark mode toggle)
+2. Backend connection settings (URL, network mode, password)
+3. Data directory picker and manual backup trigger
+4. Export buttons (CSV and JSON)
+5. Import wizard (file picker, format detection, column mapping, preview, confirm)
+6. App version display and optional update check
+7. Log folder shortcut
+
+---
+
+## Phase 16 — Tauri Packaging (Frontend)
+
+**Status:** ⬜ Not started
+
+**Goal**: The frontend ships as a native installable app on all target platforms.
+
+1. Configure `src-tauri/tauri.conf.json` for all platforms (icons, permissions, app name, version)
+2. Configure WiX uninstaller for Windows — include cleanup of `%APPDATA%\rMoney\`
+3. Build and test on Windows (`.exe` / `.msi`)
+4. Build and test on Android (`.apk`)
+5. Verify: install, run, and uninstall leaves nothing behind
+
+---
+
+## Phase 17 — End-to-End Testing and Polish
+
+**Status:** ⬜ Not started
+
+**Goal**: The full app works reliably as an integrated system before release.
+
+1. Write Playwright E2E tests for critical user flows (add transaction, view dashboard, import CSV)
+2. Test the full install → first-run → use → uninstall cycle on a clean machine
+3. Performance review: check startup time, query speed on large datasets
+4. Accessibility review: keyboard navigation, screen reader compatibility
+5. Final UX review: all forms validate clearly, all destructive actions confirm, all errors surface helpfully
+
+---
+
+## Phase 18 — First Release
+
+**Status:** ⬜ Not started
+
+1. Merge `develop` → `release/1.0.0` branch
+2. Bump version numbers in backend and frontend to `1.0.0`
+3. Final build of backend `.exe` and frontend installers
+4. Create git tag `v1.0.0` and merge to `main`
+5. Publish release with installer files attached

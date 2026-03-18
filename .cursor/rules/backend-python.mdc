@@ -1,0 +1,46 @@
+---
+description: rMoney backend — Python/FastAPI patterns, async rules, logging, dependency management
+globs: backend/**/*.py
+alwaysApply: false
+---
+
+# Backend Python Conventions
+
+## Virtual Environment
+Always active at `backend/.venv/`. Never use the global Python interpreter.
+
+## FastAPI Patterns
+- All routers live in `backend/routers/`; register them in `main.py`
+- Use Pydantic v2 models for all request/response schemas — never return raw dicts
+- All endpoints are `async def`
+- Return meaningful HTTP status codes; use `HTTPException` with clear `detail` messages
+
+## Async HTTP
+- Use `httpx.AsyncClient` for all external HTTP calls — never `requests` (blocks the event loop)
+```python
+# ✅ GOOD
+async with httpx.AsyncClient() as client:
+    response = await client.get(url)
+
+# ❌ BAD
+import requests
+response = requests.get(url)
+```
+
+## Logging
+- Use `structlog` — never `print()` for diagnostics
+- Never log passwords, JWT secrets, or financial amounts
+```python
+import structlog
+log = structlog.get_logger()
+log.info("price_updated", ticker="AAPL", price=182.5)
+```
+
+## Dependency Management
+- Declare direct deps in `requirements.in` only
+- Run `pip-compile requirements.in && pip-sync requirements.txt` after any change
+- Never edit `requirements.txt` by hand
+
+## Error Handling
+- Scheduler jobs must catch all exceptions and log them — never let a job crash silently
+- External API failures retain last known data; mark it stale, do not raise to the user
