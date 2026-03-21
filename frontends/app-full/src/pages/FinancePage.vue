@@ -119,13 +119,18 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
           <span class="sm:hidden">Add</span>
         </button>
       </div>
-      <nav class="flex gap-1 -mb-px">
-        <button v-for="tab in tabs" :key="tab.id" @click="activeTab = tab.id"
+      <nav role="tablist" aria-label="Finance sections" class="flex gap-1 -mb-px">
+        <button
+          v-for="tab in tabs" :key="tab.id"
+          role="tab"
+          :aria-selected="activeTab === tab.id"
+          @click="activeTab = tab.id"
           class="flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors"
           :class="activeTab === tab.id
             ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400 dark:border-indigo-400'
-            : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'">
-          <component :is="tab.icon" class="w-4 h-4 shrink-0" />
+            : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'"
+        >
+          <component :is="tab.icon" class="w-4 h-4 shrink-0" aria-hidden="true" />
           {{ tab.label }}
         </button>
       </nav>
@@ -143,18 +148,18 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
             <input v-model="txSearch" @input="txPage = 0" placeholder="Search notes…"
               :class="inputClass" class="pl-8 w-44" />
           </div>
-          <select v-model="txType" @change="txPage = 0" :class="inputClass">
+          <select v-model="txType" aria-label="Filter by type" @change="txPage = 0" :class="inputClass">
             <option value="">All types</option>
             <option value="income">Income</option>
             <option value="expense">Expense</option>
           </select>
-          <select v-model="txAccount" @change="txPage = 0" :class="inputClass">
+          <select v-model="txAccount" aria-label="Filter by account" @change="txPage = 0" :class="inputClass">
             <option value="">All accounts</option>
             <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
           </select>
-          <input v-model="txDateFrom" type="date" @change="txPage = 0" :class="inputClass" />
-          <span class="text-gray-400 text-xs">to</span>
-          <input v-model="txDateTo" type="date" @change="txPage = 0" :class="inputClass" />
+          <input v-model="txDateFrom" type="date" aria-label="Date from" @change="txPage = 0" :class="inputClass" />
+          <span class="text-gray-400 text-xs" aria-hidden="true">to</span>
+          <input v-model="txDateTo" type="date" aria-label="Date to" @change="txPage = 0" :class="inputClass" />
           <button @click="resetFilters" class="text-xs text-indigo-600 dark:text-indigo-400 hover:underline">Reset</button>
         </div>
 
@@ -196,8 +201,8 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
                 </td>
                 <td class="px-4 py-3">
                   <div class="flex gap-0.5 justify-end">
-                    <button :class="btnSecondary" @click="txModal = { open: true, item: tx }"><Pencil class="w-3.5 h-3.5" /></button>
-                    <button :class="btnDanger" @click="openConfirm('Delete this transaction?', () => delTx.mutate(tx.id))"><Trash2 class="w-3.5 h-3.5" /></button>
+                    <button :class="btnSecondary" aria-label="Edit transaction" @click="txModal = { open: true, item: tx }"><Pencil class="w-3.5 h-3.5" /></button>
+                    <button :class="btnDanger" aria-label="Delete transaction" @click="openConfirm('Delete this transaction?', () => delTx.mutate(tx.id))"><Trash2 class="w-3.5 h-3.5" /></button>
                   </div>
                 </td>
               </tr>
@@ -229,7 +234,7 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
         <div class="flex justify-end">
           <button @click="accModal = { open: true, item: null }"
             class="flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors">
-            <Plus class="w-4 h-4" /> New Account
+            <Plus class="w-4 h-4" aria-hidden="true" /> Add Account
           </button>
         </div>
         <div class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden">
@@ -258,8 +263,8 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
                 </td>
                 <td class="px-5 py-3">
                   <div class="flex gap-0.5 justify-end">
-                    <button :class="btnSecondary" @click="accModal = { open: true, item: acc }"><Pencil class="w-3.5 h-3.5" /></button>
-                    <button :class="btnDanger" @click="openConfirm('Delete this account? This only works if it has no transactions.', () => delAcc.mutate(acc.id))"><Trash2 class="w-3.5 h-3.5" /></button>
+                    <button :class="btnSecondary" aria-label="Edit account" @click="accModal = { open: true, item: acc }"><Pencil class="w-3.5 h-3.5" /></button>
+                    <button :class="btnDanger" aria-label="Delete account" @click="openConfirm('Delete this account? This only works if it has no transactions.', () => delAcc.mutate(acc.id))"><Trash2 class="w-3.5 h-3.5" /></button>
                   </div>
                 </td>
               </tr>
@@ -290,8 +295,8 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
                     <span class="text-sm text-gray-700 dark:text-gray-300">{{ cat.name }}</span>
                   </div>
                   <div class="flex gap-0.5">
-                    <button :class="btnSecondary" @click="catModal = { open: true, item: cat }"><Pencil class="w-3.5 h-3.5" /></button>
-                    <button :class="btnDanger" @click="openConfirm(`Delete category '${cat.name}'?`, () => delCat.mutate(cat.id))"><Trash2 class="w-3.5 h-3.5" /></button>
+                    <button :class="btnSecondary" :aria-label="`Edit category ${cat.name}`" @click="catModal = { open: true, item: cat }"><Pencil class="w-3.5 h-3.5" /></button>
+                    <button :class="btnDanger" :aria-label="`Delete category ${cat.name}`" @click="openConfirm(`Delete category '${cat.name}'?`, () => delCat.mutate(cat.id))"><Trash2 class="w-3.5 h-3.5" /></button>
                   </div>
                 </li>
               </ul>
@@ -313,8 +318,8 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
                 <li v-for="env in envelopes" :key="env.id" class="px-4 py-3 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-gray-800/50">
                   <span class="text-sm text-gray-700 dark:text-gray-300">{{ env.name }}</span>
                   <div class="flex gap-0.5">
-                    <button :class="btnSecondary" @click="envModal = { open: true, item: env }"><Pencil class="w-3.5 h-3.5" /></button>
-                    <button :class="btnDanger" @click="openConfirm(`Delete envelope '${env.name}'?`, () => delEnv.mutate(env.id))"><Trash2 class="w-3.5 h-3.5" /></button>
+                    <button :class="btnSecondary" :aria-label="`Edit envelope ${env.name}`" @click="envModal = { open: true, item: env }"><Pencil class="w-3.5 h-3.5" /></button>
+                    <button :class="btnDanger" :aria-label="`Delete envelope ${env.name}`" @click="openConfirm(`Delete envelope '${env.name}'?`, () => delEnv.mutate(env.id))"><Trash2 class="w-3.5 h-3.5" /></button>
                   </div>
                 </li>
               </ul>
@@ -349,8 +354,8 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
                 <td class="px-5 py-3 text-gray-400 dark:text-gray-500 hidden sm:table-cell">{{ rec.end_date ?? '—' }}</td>
                 <td class="px-5 py-3">
                   <div class="flex gap-0.5 justify-end">
-                    <button :class="btnSecondary" @click="recModal = { open: true, item: rec }"><Pencil class="w-3.5 h-3.5" /></button>
-                    <button :class="btnDanger" @click="openConfirm('Delete this recurrence?', () => delRec.mutate(rec.id))"><Trash2 class="w-3.5 h-3.5" /></button>
+                    <button :class="btnSecondary" aria-label="Edit recurrence" @click="recModal = { open: true, item: rec }"><Pencil class="w-3.5 h-3.5" /></button>
+                    <button :class="btnDanger" aria-label="Delete recurrence" @click="openConfirm('Delete this recurrence?', () => delRec.mutate(rec.id))"><Trash2 class="w-3.5 h-3.5" /></button>
                   </div>
                 </td>
               </tr>

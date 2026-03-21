@@ -39,10 +39,15 @@ const inputClass = 'w-full rounded-xl border border-gray-200 dark:border-gray-70
               leave-active-class="transition-all duration-200" leave-to-class="opacity-0 scale-95">
     <div v-if="open" class="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" @click="emit('close')" />
-      <div class="relative bg-white dark:bg-gray-900 rounded-2xl shadow-xl border border-gray-100 dark:border-gray-800 w-full max-w-md p-6 space-y-5">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="account-modal-title"
+        class="relative bg-white dark:bg-gray-900 rounded-2xl shadow-xl border border-gray-100 dark:border-gray-800 w-full max-w-md p-6 space-y-5"
+      >
         <div class="flex items-center justify-between">
-          <h2 class="font-bold text-gray-900 dark:text-gray-100">{{ item ? 'Edit Account' : 'New Account' }}</h2>
-          <button @click="emit('close')" class="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"><X class="w-4 h-4" /></button>
+          <h2 id="account-modal-title" class="font-bold text-gray-900 dark:text-gray-100">{{ item ? 'Edit Account' : 'New Account' }}</h2>
+          <button @click="emit('close')" aria-label="Close" class="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"><X class="w-4 h-4" /></button>
         </div>
         <form @submit.prevent="mutate(form)" class="space-y-4">
           <div class="space-y-1.5">

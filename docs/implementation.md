@@ -435,15 +435,17 @@ The app uses an in-app notification approach — no code signing, no auto-instal
 
 ## Phase 14 — End-to-End Testing and Polish
 
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 **Goal**: The full app works reliably as an integrated system before v1.0 release.
 
-1. Write Playwright E2E tests for critical user flows (add transaction, view dashboard, import CSV)
-2. Test the full install → first-run → use → uninstall cycle on a clean machine
-3. Performance review: check startup time, query speed on large datasets
-4. Accessibility review: keyboard navigation, screen reader compatibility
-5. Final UX review: all forms validate clearly, all destructive actions confirm, all errors surface helpfully
+1. ✅ Write Playwright E2E tests for critical user flows (add transaction, view dashboard, import CSV) — 49/49 passing
+2. ⬜ Test the full install → first-run → use → uninstall cycle on a clean machine (manual, deferred to release)
+3. ✅ Performance review: backend seed script `backend/scripts/seed_perf.py` benchmarks key queries on large datasets
+4. ✅ Accessibility review: ARIA attributes, keyboard navigation, screen reader support, automated axe-core checks
+5. ✅ Final UX review: form validation, destructive action confirmations, error surfacing, reactive bug fixes
+
+**TODO (post-release):** Set real GitHub Releases API URL in `src/composables/useUpdateCheck.ts` once the repository is published.
 
 ---
 

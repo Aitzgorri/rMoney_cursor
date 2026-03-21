@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { X, Plus } from 'lucide-vue-next'
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import { apiPost, type AccountBalance, type TransactionOut, type TransactionCreate } from '@/api/client'
@@ -92,6 +92,12 @@ function close() {
   errorMsg.value = ''
   emit('close')
 }
+
+function onKeydown(e: KeyboardEvent) {
+  if (props.open && e.key === 'Escape') close()
+}
+onMounted(() => document.addEventListener('keydown', onKeydown))
+onUnmounted(() => document.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
@@ -118,6 +124,9 @@ function close() {
   >
     <div
       v-if="open"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="quick-add-title"
       class="fixed inset-x-4 bottom-4 sm:inset-auto sm:bottom-auto sm:top-1/2 sm:left-1/2
              sm:-translate-x-1/2 sm:-translate-y-1/2 z-50
              bg-white dark:bg-gray-900 rounded-2xl shadow-2xl
@@ -126,9 +135,10 @@ function close() {
     >
       <!-- Header -->
       <div class="flex items-center justify-between mb-5">
-        <h2 class="text-base font-bold text-gray-900 dark:text-gray-100">Quick Add Transaction</h2>
+        <h2 id="quick-add-title" class="text-base font-bold text-gray-900 dark:text-gray-100">Quick Add Transaction</h2>
         <button
           @click="close"
+          aria-label="Close"
           class="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
         >
           <X class="w-4 h-4" />
@@ -149,10 +159,15 @@ function close() {
       <form v-else @submit.prevent="submit" class="space-y-4">
 
         <!-- Type toggle -->
-        <div class="flex gap-2 p-1 bg-gray-100 dark:bg-gray-800 rounded-xl">
+        <div
+          role="group"
+          aria-label="Transaction type"
+          class="flex gap-2 p-1 bg-gray-100 dark:bg-gray-800 rounded-xl"
+        >
           <button
             type="button"
             @click="form.type = 'expense'"
+            :aria-pressed="form.type === 'expense'"
             class="flex-1 py-2 rounded-lg text-sm font-semibold transition-colors"
             :class="form.type === 'expense'
               ? 'bg-white dark:bg-gray-700 text-red-600 dark:text-red-400 shadow-sm'
@@ -163,6 +178,7 @@ function close() {
           <button
             type="button"
             @click="form.type = 'income'"
+            :aria-pressed="form.type === 'income'"
             class="flex-1 py-2 rounded-lg text-sm font-semibold transition-colors"
             :class="form.type === 'income'
               ? 'bg-white dark:bg-gray-700 text-emerald-600 dark:text-emerald-400 shadow-sm'
@@ -174,9 +190,13 @@ function close() {
 
         <!-- Amount + currency -->
         <div class="space-y-1.5">
-          <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Amount</label>
+          <label
+            for="quick-add-amount"
+            class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide"
+          >Amount</label>
           <div class="flex gap-2">
             <input
+              id="quick-add-amount"
               v-model="form.amount"
               type="number"
               min="0.01"
@@ -200,8 +220,9 @@ function close() {
 
         <!-- Account -->
         <div class="space-y-1.5">
-          <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Account</label>
+          <label for="quick-add-account" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Account</label>
           <select
+            id="quick-add-account"
             v-model="form.account_id"
             class="w-full rounded-xl border border-gray-200 dark:border-gray-700
                    bg-gray-50 dark:bg-gray-800 px-3 py-2.5 text-sm
@@ -216,8 +237,9 @@ function close() {
 
         <!-- Date -->
         <div class="space-y-1.5">
-          <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Date</label>
+          <label for="quick-add-date" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Date</label>
           <input
+            id="quick-add-date"
             v-model="form.date"
             type="date"
             class="w-full rounded-xl border border-gray-200 dark:border-gray-700
@@ -230,8 +252,9 @@ function close() {
 
         <!-- Notes -->
         <div class="space-y-1.5">
-          <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Notes <span class="normal-case font-normal">(optional)</span></label>
+          <label for="quick-add-notes" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Notes <span class="normal-case font-normal">(optional)</span></label>
           <input
+            id="quick-add-notes"
             v-model="form.notes"
             type="text"
             placeholder="e.g. Coffee, Salary, Rent…"
@@ -244,7 +267,12 @@ function close() {
         </div>
 
         <!-- Error -->
-        <p v-if="errorMsg" class="text-sm text-red-500">{{ errorMsg }}</p>
+        <p
+          v-if="errorMsg"
+          role="alert"
+          aria-live="assertive"
+          class="text-sm text-red-500"
+        >{{ errorMsg }}</p>
 
         <!-- Submit -->
         <button

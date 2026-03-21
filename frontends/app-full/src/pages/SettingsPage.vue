@@ -253,13 +253,18 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
         <Settings class="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
         <h1 class="text-2xl font-bold tracking-tight">Settings</h1>
       </div>
-      <nav class="flex gap-1 -mb-px">
-        <button v-for="[id, label] in [['general','General'],['data','Data'],['connection','Connection'],['about','About']]"
-          :key="id" @click="activeTab = id as Tab"
+      <nav role="tablist" aria-label="Settings sections" class="flex gap-1 -mb-px">
+        <button
+          v-for="[id, label] in [['general','General'],['data','Data'],['connection','Connection'],['about','About']]"
+          :key="id"
+          role="tab"
+          :aria-selected="activeTab === id"
+          @click="activeTab = id as Tab"
           class="px-4 py-2.5 text-sm font-medium border-b-2 transition-colors"
           :class="activeTab === id
             ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400 dark:border-indigo-400'
-            : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'">
+            : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'"
+        >
           {{ label }}
         </button>
       </nav>
@@ -281,14 +286,14 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
                 <input v-model="generalForm.base_currency" :class="inputClass" maxlength="3" placeholder="EUR" class="font-mono uppercase w-28" />
               </div>
               <div class="space-y-1.5">
-                <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Locale</label>
-                <select v-model="generalForm.locale" :class="inputClass">
+                <label for="settings-locale" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Locale</label>
+                <select id="settings-locale" v-model="generalForm.locale" :class="inputClass">
                   <option v-for="l in LOCALES" :key="l.value" :value="l.value">{{ l.label }}</option>
                 </select>
               </div>
               <div class="space-y-1.5">
-                <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Date format</label>
-                <select v-model="generalForm.date_format" :class="inputClass">
+                <label for="settings-date-format" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Date format</label>
+                <select id="settings-date-format" v-model="generalForm.date_format" :class="inputClass">
                   <option v-for="f in DATE_FORMATS" :key="f" :value="f">{{ f }}</option>
                 </select>
               </div>
@@ -588,7 +593,7 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
                   <CheckCircle v-if="urlSaved" class="w-4 h-4" />
                   {{ urlSaved ? 'Saved' : 'Save' }}
                 </button>
-                <button @click="store.resetBackendUrl(); urlDraft = store.backendUrl" title="Reset to default"
+                <button @click="store.resetBackendUrl(); urlDraft.value = store.backendUrl" title="Reset to default"
                   class="p-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
                   <RotateCcw class="w-4 h-4" />
                 </button>

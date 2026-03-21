@@ -38,7 +38,13 @@ frontends/*/dist/
 
 # ── Tauri / Rust ──────────────────────────────────────────────────────────────
 src-tauri/target/
+**/src-tauri/target/
 *.pdb
+
+# ── Playwright / E2E ──────────────────────────────────────────────────────────
+**/test-results/
+**/playwright-report/
+**/tests/e2e/report/
 
 # ── Environment & secrets ─────────────────────────────────────────────────────
 .env

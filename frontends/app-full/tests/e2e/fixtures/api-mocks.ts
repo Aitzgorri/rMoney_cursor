@@ -1,0 +1,152 @@
+/**
+ * Shared API mock fixtures for rMoney E2E tests.
+ *
+ * All tests intercept HTTP calls to http://127.0.0.1:8000 so they run
+ * without a real backend.  The helper `mockApi` registers the most common
+ * routes; individual tests can override specific routes as needed.
+ */
+import { type Page } from '@playwright/test'
+
+// ---------------------------------------------------------------------------
+// Mock payloads
+// ---------------------------------------------------------------------------
+
+export const MOCK_HEALTH = { status: 'ok', version: '0.1.0' }
+
+export const MOCK_WIZARD_COMPLETE  = { completed: true }
+export const MOCK_WIZARD_INCOMPLETE = { completed: false }
+
+export const MOCK_SETTINGS = {
+  locale: 'en-GB',
+  base_currency: 'EUR',
+  date_format: 'YYYY-MM-DD',
+  theme: 'system',
+}
+
+export const MOCK_ACCOUNTS = [
+  { id: 1, name: 'Checking',  type: 'bank',  currency: 'EUR', balance: '1500.00', is_active: true },
+  { id: 2, name: 'Savings',   type: 'bank',  currency: 'EUR', balance: '8200.00', is_active: true },
+]
+
+export const MOCK_DASHBOARD = {
+  as_of: '2025-03-21',
+  month: '2025-03',
+  accounts: [
+    { id: 1, name: 'Checking', currency: 'EUR', account_type: 'bank', balance: '1500.00' },
+    { id: 2, name: 'Savings',  currency: 'EUR', account_type: 'bank', balance: '8200.00' },
+  ],
+  recent_transactions: [
+    {
+      id: 1, date: '2025-03-15', amount: '45.00', currency: 'EUR',
+      type: 'expense', account_name: 'Checking', notes: 'Groceries',
+      category_name: 'Food', envelope_name: 'Food', payee_name: 'Supermarket',
+    },
+    {
+      id: 2, date: '2025-03-14', amount: '2800.00', currency: 'EUR',
+      type: 'income', account_name: 'Checking', notes: 'Salary',
+      category_name: 'Salary', envelope_name: null, payee_name: 'Employer',
+    },
+  ],
+  envelope_budgets: [
+    { envelope_id: 1, envelope_name: 'Food', planned: '400.00', spent: '120.00', percent_used: 30.0 },
+    { envelope_id: 2, envelope_name: 'Transport', planned: '200.00', spent: '55.00', percent_used: 27.5 },
+  ],
+  upcoming_recurrences: [
+    {
+      id: 1, frequency: 'monthly', next_due_date: '2025-04-01',
+      days_until_due: 11, last_amount: '12.99', last_currency: 'EUR',
+      last_notes: 'Netflix', account_name: 'Checking',
+    },
+  ],
+}
+
+export const MOCK_TRANSACTIONS = {
+  items: [
+    {
+      id: 1, date: '2025-03-15', amount: '45.00', currency: 'EUR',
+      type: 'expense', account_id: 1, account_name: 'Checking',
+      notes: 'Groceries', payee_id: null, category_id: null,
+      envelope_id: null, recurrence_id: null,
+    },
+  ],
+  total: 1,
+  page: 1,
+  page_size: 50,
+}
+
+export const MOCK_CATEGORIES = [
+  { id: 1, name: 'Food',    type: 'expense' },
+  { id: 2, name: 'Salary',  type: 'income' },
+]
+
+export const MOCK_ENVELOPES = [
+  { id: 1, name: 'Food' },
+  { id: 2, name: 'Transport' },
+]
+
+export const MOCK_RECURRENCES: unknown[] = []
+
+export const MOCK_BACKEND_INFO = {
+  version: '0.1.0',
+  db_path: 'C:\\Users\\user\\AppData\\Roaming\\rMoney\\rmoney.db',
+  backup_dir: 'C:\\Users\\user\\AppData\\Roaming\\rMoney\\backups',
+  log_dir: 'C:\\Users\\user\\AppData\\Roaming\\rMoney\\logs',
+  network_mode: false,
+}
+
+// ---------------------------------------------------------------------------
+// Route registration helpers
+// ---------------------------------------------------------------------------
+
+/** Register the most common API mock routes on the given page. */
+export async function mockApi(page: Page, options: {
+  wizardCompleted?: boolean
+} = {}) {
+  const { wizardCompleted = true } = options
+  const BASE = 'http://127.0.0.1:8000'
+
+  await page.route(`${BASE}/health`, route =>
+    route.fulfill({ json: MOCK_HEALTH }))
+
+  await page.route(`${BASE}/wizard/status`, route =>
+    route.fulfill({ json: wizardCompleted ? MOCK_WIZARD_COMPLETE : MOCK_WIZARD_INCOMPLETE }))
+
+  await page.route(`${BASE}/settings/`, route => {
+    if (route.request().method() === 'GET')
+      return route.fulfill({ json: MOCK_SETTINGS })
+    return route.fulfill({ json: MOCK_SETTINGS })
+  })
+
+  await page.route(`${BASE}/settings/info`, route =>
+    route.fulfill({ json: MOCK_BACKEND_INFO }))
+
+  await page.route(`${BASE}/dashboard/`, route =>
+    route.fulfill({ json: MOCK_DASHBOARD }))
+
+  await page.route(`${BASE}/transactions/**`, route =>
+    route.fulfill({ json: MOCK_TRANSACTIONS }))
+
+  await page.route(`${BASE}/accounts/**`, route =>
+    route.fulfill({ json: MOCK_ACCOUNTS }))
+
+  await page.route(`${BASE}/categories/**`, route =>
+    route.fulfill({ json: MOCK_CATEGORIES }))
+
+  await page.route(`${BASE}/envelopes/**`, route =>
+    route.fulfill({ json: MOCK_ENVELOPES }))
+
+  await page.route(`${BASE}/recurrences/**`, route =>
+    route.fulfill({ json: MOCK_RECURRENCES }))
+
+  await page.route(`${BASE}/payees/**`, route =>
+    route.fulfill({ json: [] }))
+
+  await page.route(`${BASE}/backup/**`, route =>
+    route.fulfill({ json: [] }))
+
+  await page.route(`${BASE}/plans/**`, route =>
+    route.fulfill({ json: [] }))
+
+  await page.route(`${BASE}/import/**`, route =>
+    route.fulfill({ json: { rows_total: 0, rows_valid: 0, rows_errors: [], sample: [], mapping: {} } }))
+}

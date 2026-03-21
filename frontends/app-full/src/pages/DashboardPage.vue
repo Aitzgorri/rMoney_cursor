@@ -43,7 +43,8 @@ function fmtDate(iso: string): string {
   return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(iso + 'T00:00:00'))
 }
 
-function monthLabel(ym: string): string {
+function monthLabel(ym: string | undefined): string {
+  if (!ym) return ''
   const [y, m] = ym.split('-').map(Number)
   return new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(new Date(y, m - 1))
 }

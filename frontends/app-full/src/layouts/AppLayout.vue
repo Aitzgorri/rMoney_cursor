@@ -79,6 +79,16 @@ function isActive(name: string) {
 <template>
   <div class="flex h-screen overflow-hidden bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100">
 
+    <!-- Skip-to-main-content link (visible only on keyboard focus) -->
+    <a
+      href="#main-content"
+      class="sr-only focus:not-sr-only focus:absolute focus:z-[100] focus:top-2 focus:left-2
+             focus:px-4 focus:py-2 focus:bg-indigo-600 focus:text-white focus:rounded-lg
+             focus:text-sm focus:font-semibold"
+    >
+      Skip to main content
+    </a>
+
     <!-- ── Sidebar (md+) ─────────────────────────────────────────────────── -->
     <aside
       class="hidden md:flex flex-col w-56 shrink-0 bg-white dark:bg-gray-900
@@ -92,17 +102,18 @@ function isActive(name: string) {
       </div>
 
       <!-- Nav links -->
-      <nav class="flex-1 px-2 py-4 space-y-0.5">
+      <nav aria-label="Main navigation" class="flex-1 px-2 py-4 space-y-0.5">
         <RouterLink
           v-for="item in navItems"
           :key="item.to"
           :to="item.to"
+          :aria-current="isActive(item.name) ? 'page' : undefined"
           class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors"
           :class="isActive(item.name)
             ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300'
             : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-100'"
         >
-          <component :is="item.icon" class="w-4 h-4 shrink-0" />
+          <component :is="item.icon" class="w-4 h-4 shrink-0" aria-hidden="true" />
           {{ item.label }}
         </RouterLink>
       </nav>
@@ -135,9 +146,11 @@ function isActive(name: string) {
       >
         <div
           v-if="backendOffline"
+          role="alert"
+          aria-live="assertive"
           class="flex items-center gap-3 px-4 py-2.5 bg-red-600 text-white text-sm font-medium shrink-0"
         >
-          <WifiOff class="w-4 h-4 shrink-0" />
+          <WifiOff class="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>
             Cannot reach the backend at
             <code class="font-mono font-bold">{{ store.backendUrl }}</code>.
@@ -155,9 +168,11 @@ function isActive(name: string) {
       >
         <div
           v-if="appStore.updateAvailable && !appStore.updateDismissed"
+          role="status"
+          aria-live="polite"
           class="flex items-center gap-3 px-4 py-2.5 bg-amber-500 text-white text-sm font-medium shrink-0"
         >
-          <Download class="w-4 h-4 shrink-0" />
+          <Download class="w-4 h-4 shrink-0" aria-hidden="true" />
           <span class="flex-1">
             rMoney v{{ appStore.latestVersion }} is available.
             <button
@@ -186,12 +201,13 @@ function isActive(name: string) {
       </header>
 
       <!-- Page content -->
-      <main class="flex-1 overflow-y-auto">
+      <main id="main-content" class="flex-1 overflow-y-auto" tabindex="-1">
         <RouterView />
       </main>
 
       <!-- ── Bottom nav (mobile) ────────────────────────────────────────── -->
       <nav
+        aria-label="Main navigation"
         class="md:hidden flex border-t border-gray-100 dark:border-gray-800
                bg-white dark:bg-gray-900 shrink-0"
       >
@@ -199,12 +215,13 @@ function isActive(name: string) {
           v-for="item in navItems"
           :key="item.to"
           :to="item.to"
+          :aria-current="isActive(item.name) ? 'page' : undefined"
           class="flex flex-col items-center gap-0.5 flex-1 py-2 text-[11px] font-medium transition-colors"
           :class="isActive(item.name)
             ? 'text-indigo-600 dark:text-indigo-400'
             : 'text-gray-500 dark:text-gray-500 hover:text-gray-900 dark:hover:text-gray-100'"
         >
-          <component :is="item.icon" class="w-5 h-5" />
+          <component :is="item.icon" class="w-5 h-5" aria-hidden="true" />
           {{ item.label }}
         </RouterLink>
       </nav>
