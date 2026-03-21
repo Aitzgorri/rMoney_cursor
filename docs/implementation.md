@@ -179,7 +179,7 @@ This phase is about learning the toolchain, not building features.
 
 ## Phase 2 — Database Models and Migrations
 
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 **Goal**: All tables defined in code and applied to a real SQLite database via Alembic.
 
