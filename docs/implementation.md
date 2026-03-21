@@ -198,7 +198,7 @@ This phase is about learning the toolchain, not building features.
 
 ## Phase 3 — Finance Routers (Income & Expenses)
 
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 **Goal**: Full CRUD API for the personal finance side of the app.
 
