@@ -41,4 +41,11 @@ class Transaction(Base):
 ## Key Relationships
 - `portfolios.parent_id` → self-referencing FK for sub-portfolios
 - `transactions.recurrence_id` → nullable FK to `recurrences`
+- `transactions.envelope_id` → nullable FK to `envelopes` (budget envelope grouping; formerly "budget_category")
 - `portfolio_memberships` → many-to-many between `assets` and `portfolios`
+
+## Terminology
+- The concept previously known as "budget category" is called **envelope** throughout the codebase.
+  - Table: `envelopes`
+  - FK column on transactions: `envelope_id`
+  - Model class: `Envelope`
