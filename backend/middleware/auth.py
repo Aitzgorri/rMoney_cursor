@@ -20,6 +20,7 @@ from services.auth import verify_token
 _EXEMPT_PREFIXES = (
     "/health",
     "/auth/",
+    "/wizard/",
     "/docs",
     "/redoc",
     "/openapi.json",

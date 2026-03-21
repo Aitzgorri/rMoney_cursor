@@ -5,10 +5,14 @@ import DashboardPage from '@/pages/DashboardPage.vue'
 import FinancePage from '@/pages/FinancePage.vue'
 import BudgetPage from '@/pages/BudgetPage.vue'
 import SettingsPage from '@/pages/SettingsPage.vue'
+import WizardPage from '@/pages/WizardPage.vue'
 
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
+    // First-run wizard — full-screen, outside the main app shell.
+    { path: '/wizard', name: 'wizard', component: WizardPage },
+
     {
       path: '/',
       component: AppLayout,

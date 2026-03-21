@@ -292,7 +292,7 @@ This phase is about learning the toolchain, not building features.
 
 ## Phase 9 — First-Run Wizard
 
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 **Goal**: New users are guided through setup before seeing any data.
 
@@ -300,6 +300,16 @@ This phase is about learning the toolchain, not building features.
 2. Implement wizard steps: locale → base currency → data directory → network mode → confirm
 3. Write chosen values to `config.toml` and the `settings` database table
 4. Verify: wizard runs on first launch and is skippable/re-runnable from Settings
+
+**Implemented:**
+- `GET /wizard/status` — returns `{ completed: bool }` based on the `settings` table
+- `POST /wizard/complete` — writes locale, base_currency, date_format, theme to the `settings` table; updates network_mode in config.toml
+- `/wizard/` added to JWT middleware exempt paths (accessible before login)
+- `WizardPage.vue` — full-screen 4-step wizard: Welcome → Language & Region → Base Currency → Access Mode → Done
+- `stores/app.ts` — wizard completion state; fetched once on boot, stored in Pinia
+- `App.vue` — watches wizard status, redirects to `/wizard` automatically if not completed
+- Settings page — "Re-run setup wizard" button navigates back to `/wizard`
+- 8 backend tests, all passing (136 total)
 
 ---
 
