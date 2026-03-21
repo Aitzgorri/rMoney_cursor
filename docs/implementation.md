@@ -248,7 +248,7 @@ This phase is about learning the toolchain, not building features.
 
 ## Phase 6 — Authentication and Network Mode
 
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 **Goal**: The backend can be accessed securely from other devices on the network.
 

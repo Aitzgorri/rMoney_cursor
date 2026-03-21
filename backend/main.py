@@ -13,8 +13,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from config import settings
+from middleware.auth import JWTMiddleware
 from routers import (
     accounts,
+    auth,
     backup,
     categories,
     envelopes,
@@ -148,6 +150,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(JWTMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "tauri://localhost"],
@@ -160,6 +163,7 @@ app.add_middleware(
 # Routers
 # ---------------------------------------------------------------------------
 
+app.include_router(auth.router)
 app.include_router(accounts.router)
 app.include_router(payees.router)
 app.include_router(categories.router)

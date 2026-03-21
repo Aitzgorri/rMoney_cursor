@@ -123,8 +123,8 @@ The wizard can be re-run at any time from Settings.
 - Optional network mode (required for NAS/mobile access):
   - Requires a user-configured password
   - JWT tokens issued on login; all API endpoints require a valid token in network mode
-  - TLS approach is **TBD** — options under consideration: self-signed cert added to OS trust store on setup, or plain HTTP restricted to the local LAN. Decision deferred to implementation phase
-- Sensitive config (JWT secret) stored encrypted using `cryptography` (Fernet)
+  - **TLS decision (v1.0):** Plain HTTP on the local LAN. Self-signed certificates require OS trust store configuration that differs per platform and per OS version, making automated setup unreliable. For a personal home-network app the threat model is casual snooping; a short-lived JWT over plain HTTP on a trusted LAN is an acceptable trade-off. HTTPS support can be added post-v1.0 once a clean cert-provisioning story is settled (e.g. a local CA or Let's Encrypt via a reverse proxy)
+- JWT secret and password hash stored in `config.toml` (user config dir, OS-protected). `password_hash` excluded from all log output via `repr=False` on the dataclass field
 - CORS restricted to known frontend origins only
 
 ### Dashboard (Home Screen)

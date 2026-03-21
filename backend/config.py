@@ -8,10 +8,14 @@ Platform config dirs:
   Windows : %APPDATA%\\rMoney\\config.toml
   macOS   : ~/Library/Application Support/rMoney/config.toml
   Linux   : ~/.config/rMoney/config.toml
+
+Sensitive fields (password_hash, jwt_secret) are excluded from __repr__
+to prevent them from appearing in log output.
 """
 
+import secrets
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import platformdirs
@@ -20,7 +24,7 @@ import tomli_w
 APP_NAME = "rMoney"
 
 
-@dataclass(frozen=True)
+@dataclass
 class Settings:
     db_path: Path
     host: str
@@ -29,6 +33,27 @@ class Settings:
     backup_dir: Path
     backup_max_days: int
     log_dir: Path
+    network_mode: bool = False
+    password_hash: str | None = field(default=None, repr=False)
+    jwt_secret: str = field(default="", repr=False)
+    jwt_expiry_hours: int = 24
+
+    def save(self) -> None:
+        """Persist current settings to config.toml."""
+        config_path = _config_dir() / "config.toml"
+        data: dict = {
+            "database": {"path": str(self.db_path)},
+            "server": {"host": self.host, "port": self.port},
+            "backup": {"dir": str(self.backup_dir), "max_days": self.backup_max_days},
+            "logging": {"level": self.log_level},
+            "network": {
+                "mode": self.network_mode,
+                "password_hash": self.password_hash or "",
+                "jwt_secret": self.jwt_secret,
+                "jwt_expiry_hours": self.jwt_expiry_hours,
+            },
+        }
+        config_path.write_bytes(tomli_w.dumps(data).encode())
 
 
 def _config_dir() -> Path:
@@ -56,6 +81,12 @@ def _write_defaults(config_path: Path, data_dir: Path) -> None:
         "logging": {
             "level": "INFO",
         },
+        "network": {
+            "mode": False,
+            "password_hash": "",
+            "jwt_secret": secrets.token_hex(32),
+            "jwt_expiry_hours": 24,
+        },
     }
     config_path.write_bytes(tomli_w.dumps(defaults).encode())
 
@@ -74,15 +105,30 @@ def load_settings() -> Settings:
     with open(config_path, "rb") as fh:
         raw = tomllib.load(fh)
 
-    data_dir = _data_dir()
+    network = raw.get("network", {})
+    jwt_secret = network.get("jwt_secret", "").strip()
+    if not jwt_secret:
+        # Migrate: config exists but predates the network section — generate and persist.
+        jwt_secret = secrets.token_hex(32)
+        network["jwt_secret"] = jwt_secret
+        raw["network"] = network
+        config_path.write_bytes(
+            tomli_w.dumps(raw).encode()
+        )
+
+    _data_dir_path = _data_dir()
     return Settings(
         db_path=Path(raw["database"]["path"]),
         host=raw.get("server", {}).get("host", "127.0.0.1"),
         port=int(raw.get("server", {}).get("port", 8000)),
-        backup_dir=Path(raw.get("backup", {}).get("dir", str(data_dir / "backups"))),
+        backup_dir=Path(raw.get("backup", {}).get("dir", str(_data_dir_path / "backups"))),
         backup_max_days=int(raw.get("backup", {}).get("max_days", 30)),
         log_level=raw.get("logging", {}).get("level", "INFO"),
         log_dir=Path(platformdirs.user_log_dir(APP_NAME)),
+        network_mode=bool(network.get("mode", False)),
+        password_hash=network.get("password_hash") or None,
+        jwt_secret=jwt_secret,
+        jwt_expiry_hours=int(network.get("jwt_expiry_hours", 24)),
     )
 
 
