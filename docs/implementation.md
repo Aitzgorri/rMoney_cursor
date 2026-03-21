@@ -214,72 +214,39 @@ This phase is about learning the toolchain, not building features.
 
 ---
 
-## Phase 4 — Investment Routers
+## Phase 4 — Import / Export
 
 **Status:** ⬜ Not started
 
-**Goal**: Full API for portfolios, assets, and investment transactions.
+**Goal**: Users can move personal finance data in and out of rMoney.
 
-1. Implement routers and schemas for:
-   - Assets (stocks, crypto, cash — with `asset_type`)
-   - Portfolios (hierarchical, self-referencing)
-   - Portfolio memberships (many-to-many asset ↔ portfolio)
-   - Investment transactions (buy/sell/transfer with fees and portfolio assignments)
-2. Write pytest tests for each router
-3. Verify: portfolio tree and investment transaction endpoints work correctly
-
----
-
-## Phase 5 — Market Data Service
-
-**Status:** ⬜ Not started
-
-**Goal**: Automatic price, dividend, and FX rate updates running on a schedule.
-
-1. Add `yfinance`, `httpx`, `APScheduler` to `requirements.in`
-2. Create `backend/services/market_data.py`:
-   - Fetch stock prices and dividend events via `yfinance`
-   - Fetch crypto prices via CoinGecko REST API (using `httpx`)
-   - Fetch FX rates via `yfinance`
-   - Mark prices as stale on fetch failure; never crash the scheduler
-3. Create `backend/scheduler.py` — APScheduler with configurable interval job
-4. Add manual "refresh now" endpoint
-5. Verify: prices update on schedule; stale flag set correctly when API is unavailable
-
----
-
-## Phase 6 — Import / Export
-
-**Status:** ⬜ Not started
-
-**Goal**: Users can move data in and out of rMoney.
-
-1. Implement export endpoints (CSV and JSON) for transactions and investment history
+1. Implement export endpoints (CSV and JSON) for transactions
 2. Implement import service:
    - CSV column mapping with saved profiles (`import_profiles` table)
-   - OFX/QFX parsing using `ofxparse`
+   - OFX/QFX parsing using `ofxparse` (bank statement import)
    - JSON round-trip import
    - Duplicate detection and dry-run preview
-   - Investment transaction import (brokerage trade history)
-3. Verify: export → import round-trip produces identical data
+3. Write pytest tests for export and import
+4. Verify: export → import round-trip produces identical data
 
 ---
 
-## Phase 7 — Database Backup and Logging
+## Phase 5 — Database Backup and Logging
 
 **Status:** ⬜ Not started
 
 **Goal**: The app protects user data automatically and logs all activity.
 
-1. Add daily backup APScheduler job — copies `.db` to `backups/` with timestamp, prunes files older than 30 days
-2. Add manual backup endpoint
-3. Configure `structlog` with daily rotating file handler, 30-day retention, redaction of sensitive fields
-4. Expose log level as a configurable setting
-5. Verify: backup files are created daily; logs rotate correctly
+1. Add `APScheduler` to `requirements.in`
+2. Add daily backup APScheduler job — copies `.db` to `backups/` with timestamp, prunes files older than 30 days
+3. Add manual backup endpoint
+4. Configure `structlog` with daily rotating file handler, 30-day retention, redaction of sensitive fields
+5. Expose log level as a configurable setting
+6. Verify: backup files are created daily; logs rotate correctly
 
 ---
 
-## Phase 8 — Authentication and Network Mode
+## Phase 6 — Authentication and Network Mode
 
 **Status:** ⬜ Not started
 
@@ -294,73 +261,70 @@ This phase is about learning the toolchain, not building features.
 
 ---
 
-## Phase 9 — PyInstaller Packaging (Backend)
+## Phase 7 — PyInstaller Packaging (Backend)
 
 **Status:** ⬜ Not started
 
 **Goal**: The backend ships as a single executable file.
 
 1. Add PyInstaller to `requirements.in`
-2. Write `packaging/backend.spec` — includes all data files, `config.toml` logic, and Alembic migrations
+2. Update `packaging/backend.spec` — include all data files, `config.toml` logic, and Alembic migrations
 3. Build and test the `.exe` on Windows
 4. Verify: the packaged binary starts, runs migrations, serves the API, and shuts down cleanly
 
 ---
 
-## Phase 10 — Frontend Skeleton (Vue + Tauri)
+## Phase 8 — Frontend Skeleton (Vue + Tauri)
 
 **Status:** ⬜ Not started
 
 **Goal**: A running Tauri app window that connects to the backend.
 
-1. Scaffold Vue 3 + Vite + TypeScript project in `frontends/app-full/`
-2. Initialise Tauri v2 (`npm run tauri init`)
-3. Install and configure Tailwind CSS, shadcn-vue, Vue Router, Pinia, TanStack Query
-4. Create page stubs: Dashboard, Finance, Budget, Investments, Settings
-5. Create a Pinia settings store for backend URL (configurable)
-6. Connect TanStack Query to the backend `/health` endpoint
-7. Implement "Backend offline" banner — shown when the health check fails
-8. Verify: `npm run tauri dev` opens a native window; health check status is displayed
+1. The Vue 3 + Vite + TypeScript + Tauri v2 project already exists in `frontends/app-full/` from the MVP
+2. Install and configure shadcn-vue, Vue Router, Pinia, TanStack Query
+3. Create page stubs: Dashboard, Finance, Budget, Settings
+4. Create a Pinia settings store for backend URL (configurable)
+5. Connect TanStack Query to the backend `/health` endpoint
+6. Implement "Backend offline" banner — shown when the health check fails
+7. Verify: `npm run tauri dev` opens a native window; health check status is displayed
 
 ---
 
-## Phase 11 — First-Run Wizard
+## Phase 9 — First-Run Wizard
 
 **Status:** ⬜ Not started
 
 **Goal**: New users are guided through setup before seeing any data.
 
-1. Detect first run (no `config.toml` exists)
+1. Detect first run (no `config.toml` exists or `settings` table is empty)
 2. Implement wizard steps: locale → base currency → data directory → network mode → confirm
 3. Write chosen values to `config.toml` and the `settings` database table
 4. Verify: wizard runs on first launch and is skippable/re-runnable from Settings
 
 ---
 
-## Phase 12 — Dashboard Page
+## Phase 10 — Dashboard Page
 
 **Status:** ⬜ Not started
 
-**Goal**: Users see their financial position at a glance on launch.
+**Goal**: Users see their personal finance position at a glance on launch.
 
-1. Implement net worth summary with trend spark line
+1. Implement account balance summary (total per account, total in base currency)
 2. Implement recent transactions list with quick-add button
-3. Implement budget status (current month actual vs plan per category)
-4. Implement portfolio value summary and day change
-5. Implement upcoming items (recurring transactions due, dividend pay dates)
-6. Implement price update status indicator (last updated / stale warning)
-7. Verify: dashboard loads and updates correctly with real backend data
+3. Implement budget status — current month's actual spending vs plan per envelope (progress bars)
+4. Implement upcoming items — recurring transactions due soon
+5. Verify: dashboard loads and updates correctly with real backend data
 
 ---
 
-## Phase 13 — Finance Pages
+## Phase 11 — Finance Pages
 
 **Status:** ⬜ Not started
 
 **Goal**: Users can fully manage income, expenses, accounts, and categories.
 
 1. Transactions list with search, date range filter, and category filter
-2. Transaction entry form (with payee autocomplete, category picker, account picker)
+2. Transaction entry form (with payee autocomplete, category picker, envelope picker, account picker)
 3. Recurring transactions management
 4. Accounts management page
 5. Categories and envelopes management
@@ -369,22 +333,7 @@ This phase is about learning the toolchain, not building features.
 
 ---
 
-## Phase 14 — Investment Pages
-
-**Status:** ⬜ Not started
-
-**Goal**: Users can manage portfolios and track investment performance.
-
-1. Portfolio tree view (hierarchical, collapsible)
-2. Asset list with live prices, stale indicators, and day change
-3. Investment transaction entry (buy/sell/transfer with portfolio assignment)
-4. Portfolio performance charts (ECharts — value over time, allocation breakdown)
-5. Dividend calendar view
-6. Asset detail page (price history chart, dividend history)
-
----
-
-## Phase 15 — Settings and Import/Export Pages
+## Phase 12 — Settings and Import/Export Pages
 
 **Status:** ⬜ Not started
 
@@ -393,14 +342,14 @@ This phase is about learning the toolchain, not building features.
 1. General settings (base currency, locale, theme, dark mode toggle)
 2. Backend connection settings (URL, network mode, password)
 3. Data directory picker and manual backup trigger
-4. Export buttons (CSV and JSON)
-5. Import wizard (file picker, format detection, column mapping, preview, confirm)
-6. App version display and optional update check
+4. Export buttons (CSV and JSON for transactions)
+5. Import wizard (file picker, format detection, column mapping, dry-run preview, confirm)
+6. App version display
 7. Log folder shortcut
 
 ---
 
-## Phase 16 — Tauri Packaging (Frontend)
+## Phase 13 — Tauri Packaging (Frontend)
 
 **Status:** ⬜ Not started
 
@@ -414,11 +363,11 @@ This phase is about learning the toolchain, not building features.
 
 ---
 
-## Phase 17 — End-to-End Testing and Polish
+## Phase 14 — End-to-End Testing and Polish
 
 **Status:** ⬜ Not started
 
-**Goal**: The full app works reliably as an integrated system before release.
+**Goal**: The full app works reliably as an integrated system before v1.0 release.
 
 1. Write Playwright E2E tests for critical user flows (add transaction, view dashboard, import CSV)
 2. Test the full install → first-run → use → uninstall cycle on a clean machine
@@ -428,7 +377,7 @@ This phase is about learning the toolchain, not building features.
 
 ---
 
-## Phase 18 — First Release
+## Phase 15 — First Release v1.0
 
 **Status:** ⬜ Not started
 
@@ -437,3 +386,56 @@ This phase is about learning the toolchain, not building features.
 3. Final build of backend `.exe` and frontend installers
 4. Create git tag `v1.0.0` and merge to `main`
 5. Publish release with installer files attached
+
+---
+
+## Post v1.0 — Investment Features
+
+These phases are planned for after the v1.0 personal finance release.
+
+---
+
+### Post v1.0 — Phase A: Investment Backend
+
+**Goal**: Full API for portfolios, assets, and investment transactions.
+
+1. Implement routers and schemas for:
+   - Assets (stocks, crypto, cash — with `asset_type`)
+   - Portfolios (hierarchical, self-referencing)
+   - Portfolio memberships (many-to-many asset ↔ portfolio)
+   - Investment transactions (buy/sell/transfer with fees and portfolio assignments)
+2. Write pytest tests for each router
+3. Verify: portfolio tree and investment transaction endpoints work correctly
+
+---
+
+### Post v1.0 — Phase B: Market Data Service
+
+**Goal**: Automatic price, dividend, and FX rate updates running on a schedule.
+
+1. Add `yfinance`, `httpx` to `requirements.in` (APScheduler already present from Phase 5)
+2. Create `backend/services/market_data.py`:
+   - Fetch stock prices and dividend events via `yfinance`
+   - Fetch crypto prices via CoinGecko REST API (using `httpx`)
+   - Fetch FX rates via `yfinance`
+   - Mark prices as stale on fetch failure; never crash the scheduler
+3. Add market data job to the existing APScheduler in `backend/scheduler.py`
+4. Add manual "refresh now" endpoint
+5. Verify: prices update on schedule; stale flag set correctly when API is unavailable
+
+---
+
+### Post v1.0 — Phase C: Investment Pages
+
+**Goal**: Users can manage portfolios and track investment performance.
+
+1. Add Investment page stub to the frontend navigation
+2. Portfolio tree view (hierarchical, collapsible)
+3. Asset list with live prices, stale indicators, and day change
+4. Investment transaction entry (buy/sell/transfer with portfolio assignment)
+5. Portfolio performance charts (ECharts — value over time, allocation breakdown)
+6. Dividend calendar view
+7. Asset detail page (price history chart, dividend history)
+8. Extend Dashboard with: portfolio value summary, price update status, dividend pay dates
+9. Extend Import wizard with: investment transaction import (brokerage trade history)
+10. Extend Export with: investment history CSV/JSON
