@@ -82,7 +82,7 @@ function isActive(name: string) {
     <!-- Skip-to-main-content link (visible only on keyboard focus) -->
     <a
       href="#main-content"
-      class="sr-only focus:not-sr-only focus:absolute focus:z-[100] focus:top-2 focus:left-2
+      class="sr-only focus:not-sr-only focus:absolute focus:z-100 focus:top-2 focus:left-2
              focus:px-4 focus:py-2 focus:bg-indigo-600 focus:text-white focus:rounded-lg
              focus:text-sm focus:font-semibold"
     >
