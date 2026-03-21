@@ -163,7 +163,7 @@ This phase is about learning the toolchain, not building features.
 
 ## Phase 1 — Backend Skeleton
 
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 **Goal**: A running FastAPI server that starts cleanly, reads config, and responds to a health check.
 
