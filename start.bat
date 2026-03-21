@@ -7,7 +7,7 @@ setlocal enabledelayedexpansion
 ::  Opens the backend and frontend in separate console windows.
 ::
 ::  Usage:
-::    start.bat            — backend from source (uvicorn, hot-reload)
+::    start.bat            — backend from source (uvicorn)
 ::    start.bat --exe      — backend from packaged dist\rMoney-backend.exe
 ::
 ::  Requirements:

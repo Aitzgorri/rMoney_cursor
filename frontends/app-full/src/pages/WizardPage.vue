@@ -106,7 +106,7 @@ function goToDashboard() {
 
 <template>
   <div
-    class="min-h-screen bg-gradient-to-br from-indigo-50 via-white to-purple-50
+    class="min-h-screen bg-linear-to-br from-indigo-50 via-white to-purple-50
            dark:from-gray-950 dark:via-gray-900 dark:to-indigo-950
            flex items-center justify-center p-4"
   >
@@ -219,7 +219,7 @@ function goToDashboard() {
               </button>
               <button
                 @click="next"
-                class="flex-[2] py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700
+                class="flex-2 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700
                        text-white text-sm font-semibold transition-colors
                        flex items-center justify-center gap-2"
               >
@@ -275,7 +275,7 @@ function goToDashboard() {
               </button>
               <button
                 @click="next"
-                class="flex-[2] py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700
+                class="flex-2 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700
                        text-white text-sm font-semibold transition-colors
                        flex items-center justify-center gap-2"
               >
@@ -379,7 +379,7 @@ function goToDashboard() {
               <button
                 @click="finish"
                 :disabled="saving"
-                class="flex-[2] py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700
+                class="flex-2 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700
                        text-white text-sm font-semibold transition-colors
                        flex items-center justify-center gap-2
                        disabled:opacity-50 disabled:cursor-not-allowed"

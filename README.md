@@ -1,9 +1,9 @@
 # rMoney
 
-A local-first personal finance and investment tracking app.
+A local-first personal finance tracking app.
 
-The backend runs as a standalone executable (no server, no subscription, no cloud required).
-The frontend is a native installable desktop app built with Vue 3 and Tauri.
+The backend runs as a standalone Python executable — no server, no subscription, no cloud required.
+The frontend is a native desktop app built with Vue 3 and Tauri v2.
 
 ---
 
@@ -15,27 +15,44 @@ The frontend is a native installable desktop app built with Vue 3 and Tauri.
 
 ---
 
-## Quick Start (development)
+## Running the app (development)
 
-### Backend
+### Quickest option — start.bat
+
+From the project root (Windows only):
+
+```bat
+start.bat            # backend from source (uvicorn) + Tauri dev window
+start.bat --exe      # backend from packaged dist\rMoney-backend.exe + Tauri dev window
+```
+
+This opens the backend and frontend in separate console windows.
+On **first launch** the app will show the **First-Run Wizard** to configure your locale,
+base currency, and network access mode before reaching the dashboard.
+
+> **Note:** The first `npm run tauri dev` triggers a full Rust compilation that can take
+> several minutes. Subsequent starts are much faster.
+
+### Manual steps
+
+**Backend:**
 
 ```powershell
 cd backend
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
-uvicorn main:app --reload
+uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-API docs available at `http://localhost:8000/docs`
+API docs: `http://127.0.0.1:8000/docs`
 
-### Frontend
+**Frontend** (in a second terminal):
 
 ```powershell
 cd frontends/app-full
 npm install
-npm run dev        # browser dev server at http://localhost:5173
-npm run tauri dev  # native window (requires backend running)
+npm run tauri dev   # native window — requires backend running
 ```
 
 ---
@@ -50,3 +67,21 @@ npm run tauri dev  # native window (requires backend running)
 | Git | 2.x+ | Version control |
 
 See [Implementation Guide — Prerequisites](docs/implementation.md#prerequisites--developer-machine-setup) for full setup instructions.
+
+---
+
+## Building for distribution
+
+**Backend executable:**
+
+```powershell
+cd backend
+.venv\Scripts\pyinstaller ..\packaging\backend.spec --distpath ..\dist
+```
+
+**Frontend installer:**
+
+```powershell
+cd frontends/app-full
+npm run tauri build
+```
