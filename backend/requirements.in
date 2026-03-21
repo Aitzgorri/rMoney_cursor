@@ -10,6 +10,8 @@ platformdirs
 tomli-w
 
 apscheduler>=3.10,<4
+bcrypt
+python-jose[cryptography]
 ofxparse
 python-multipart
 
