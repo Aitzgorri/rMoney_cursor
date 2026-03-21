@@ -61,6 +61,24 @@ export async function apiDelete(path: string): Promise<void> {
   }
 }
 
+/** Upload a file via multipart/form-data (POST). */
+export async function apiUpload<T>(path: string, formData: FormData): Promise<T> {
+  const res = await fetch(`${baseUrl()}${path}`, {
+    method: 'POST',
+    body: formData,
+  })
+  if (!res.ok) {
+    const detail = await res.text()
+    throw new ApiError(res.status, detail || `POST ${path} failed: ${res.status}`)
+  }
+  return res.json() as Promise<T>
+}
+
+/** Return the configured backend base URL (for building download links). */
+export function getBaseUrl(): string {
+  return baseUrl()
+}
+
 // ── Domain types ──────────────────────────────────────────────────────────────
 
 export interface AccountBalance {
@@ -188,4 +206,66 @@ export interface PlanOut {
   end_date: string | null
   created_at: string
   updated_at: string
+}
+
+export interface AppSettingOut {
+  base_currency: string
+  locale: string
+  date_format: string
+  theme: string
+}
+
+export interface BackendInfoOut {
+  version: string
+  db_path: string
+  backup_dir: string
+  log_dir: string
+  network_mode: boolean
+}
+
+export interface BackupOut {
+  backup: string
+  path: string
+  size_bytes: number
+  pruned_old_backups: number
+}
+
+export interface BackupListItem {
+  name: string
+  path: string
+  size_bytes: number
+  created_at: string
+}
+
+export interface CsvColumnMapping {
+  account_id: number
+  date_col: string
+  amount_col: string
+  date_format?: string
+  currency?: string
+  type_col?: string | null
+  income_value?: string
+  description_col?: string | null
+  payee_col?: string | null
+  notes_col?: string | null
+}
+
+export interface ImportRowError {
+  row: number
+  message: string
+}
+
+export interface ImportPreviewOut {
+  rows_total: number
+  rows_valid: number
+  rows_duplicate: number
+  rows_invalid: number
+  valid: TransactionCreate[]
+  duplicate_indices: number[]
+  errors: ImportRowError[]
+}
+
+export interface ImportResultOut {
+  inserted: number
+  skipped_duplicates: number
 }

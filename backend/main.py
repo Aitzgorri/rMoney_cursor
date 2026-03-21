@@ -18,6 +18,7 @@ from config import settings
 from middleware.auth import JWTMiddleware
 from routers import (
     accounts,
+    app_settings,
     auth,
     backup,
     categories,
@@ -202,6 +203,7 @@ app.add_middleware(
 # ---------------------------------------------------------------------------
 
 app.include_router(wizard.router)
+app.include_router(app_settings.router)
 app.include_router(auth.router)
 app.include_router(dashboard.router)
 app.include_router(accounts.router)

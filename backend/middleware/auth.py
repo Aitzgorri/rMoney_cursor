@@ -21,6 +21,7 @@ _EXEMPT_PREFIXES = (
     "/health",
     "/auth/",
     "/wizard/",
+    "/settings/info",
     "/docs",
     "/redoc",
     "/openapi.json",

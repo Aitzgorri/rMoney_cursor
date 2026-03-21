@@ -371,7 +371,7 @@ This phase is about learning the toolchain, not building features.
 
 ## Phase 12 — Settings and Import/Export Pages
 
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 **Goal**: All app configuration and data management is accessible from one place.
 
@@ -382,6 +382,21 @@ This phase is about learning the toolchain, not building features.
 5. Import wizard (file picker, format detection, column mapping, dry-run preview, confirm)
 6. App version display
 7. Log folder shortcut
+
+**Implemented:**
+- `backend/schemas/app_settings.py` — `AppSettingOut`, `AppSettingUpdate`, `BackendInfoOut` schemas
+- `backend/routers/app_settings.py` — `GET /settings/` (user preferences from DB), `PATCH /settings/` (update currency/locale/date_format/theme), `GET /settings/info` (read-only system info: version, db_path, backup_dir, log_dir, network_mode); `/settings/info` added to JWT middleware exempt list
+- `backend/main.py` — registered `app_settings` router
+- `src/api/client.ts` — added `apiUpload` (multipart file upload), `getBaseUrl` export; added `AppSettingOut`, `BackendInfoOut`, `BackupOut`, `BackupListItem`, `CsvColumnMapping`, `ImportRowError`, `ImportPreviewOut`, `ImportResultOut` interfaces
+- `src/pages/SettingsPage.vue` — full 4-tab rewrite:
+  - **General**: base currency input, locale select, date format select, light/system/dark theme toggle; saves via `PATCH /settings/`, shows save confirmation
+  - **Data**: backup section (trigger `POST /backup/`, shows result + lists last 5 backups with size/date); export section (direct download links for `/export/transactions.csv` and `/export/transactions.json`); multi-step import wizard:
+    - Step 1: file picker — supports CSV, OFX/QFX, JSON; auto-detects format from extension
+    - Step 2: CSV column mapping (account, currency, date/amount columns auto-guessed from headers, type column, income value, notes/payee columns); OFX/JSON show account + currency selectors
+    - Step 3: dry-run preview — summary pills (total/valid/duplicate/invalid), parse error list, scrollable table of first 10 valid rows
+    - Step 4: confirm import (calls `/import/transactions/confirm`) → success message with inserted/skipped counts; invalidates transactions + dashboard query caches
+  - **Connection**: backend URL input with save/reset (existing functionality, preserved)
+  - **About**: backend version, network mode status, file paths (database/backups/logs) each with a one-click copy-to-clipboard button
 
 ---
 

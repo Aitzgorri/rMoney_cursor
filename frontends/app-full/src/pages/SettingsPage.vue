@@ -1,132 +1,652 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { Settings, RotateCcw, CheckCircle, Wand2 } from 'lucide-vue-next'
+import { ref, computed, watch } from 'vue'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
+import {
+  Settings, CheckCircle, RotateCcw, Wand2, Download, Upload,
+  HardDrive, Copy, AlertCircle, ArrowLeft,
+  FileText, Loader,
+} from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
 import { useSettingsStore } from '@/stores/settings'
 import { useAppStore } from '@/stores/app'
+import {
+  apiGet, apiPost, apiPatch, apiUpload, getBaseUrl,
+  type AppSettingOut, type BackendInfoOut, type BackupOut,
+  type BackupListItem, type AccountOut, type ImportPreviewOut,
+  type ImportResultOut, type CsvColumnMapping, type TransactionCreate,
+} from '@/api/client'
 
+const router   = useRouter()
 const store    = useSettingsStore()
 const appStore = useAppStore()
-const router   = useRouter()
+const qc       = useQueryClient()
 
+// ── Tabs ──────────────────────────────────────────────────────────────────────
+type Tab = 'general' | 'data' | 'connection' | 'about'
+const activeTab = ref<Tab>('general')
+
+// ── Queries ───────────────────────────────────────────────────────────────────
+const { data: appSetting } = useQuery<AppSettingOut>({
+  queryKey: ['app-setting'],
+  queryFn: () => apiGet('/settings/'),
+})
+const { data: backendInfo } = useQuery<BackendInfoOut>({
+  queryKey: ['backend-info'],
+  queryFn: () => apiGet('/settings/info'),
+})
+const { data: backups, refetch: refetchBackups } = useQuery<BackupListItem[]>({
+  queryKey: ['backups'],
+  queryFn: () => apiGet('/backup/'),
+})
+const { data: accounts } = useQuery<AccountOut[]>({
+  queryKey: ['accounts'],
+  queryFn: () => apiGet('/accounts/'),
+})
+
+// ── General settings ──────────────────────────────────────────────────────────
+const generalForm = ref<AppSettingOut>({ base_currency: 'EUR', locale: 'en-GB', date_format: 'YYYY-MM-DD', theme: 'system' })
+const generalSaved = ref(false)
+
+watch(appSetting, (v) => { if (v) generalForm.value = { ...v } }, { immediate: true })
+
+const { mutate: saveGeneral, isPending: savingGeneral, error: generalError } = useMutation({
+  mutationFn: () => apiPatch<AppSettingOut>('/settings/', generalForm.value),
+  onSuccess: () => { qc.invalidateQueries({ queryKey: ['app-setting'] }); generalSaved.value = true; setTimeout(() => (generalSaved.value = false), 2500) },
+})
+
+const LOCALES = [
+  { value: 'en-GB', label: 'English (UK)' },
+  { value: 'en-US', label: 'English (US)' },
+  { value: 'de-DE', label: 'Deutsch (Germany)' },
+  { value: 'fr-FR', label: 'Français (France)' },
+  { value: 'es-ES', label: 'Español (Spain)' },
+  { value: 'it-IT', label: 'Italiano (Italy)' },
+  { value: 'nl-NL', label: 'Nederlands (Netherlands)' },
+  { value: 'pt-BR', label: 'Português (Brazil)' },
+  { value: 'pl-PL', label: 'Polski (Poland)' },
+  { value: 'cs-CZ', label: 'Čeština (Czech Republic)' },
+  { value: 'sk-SK', label: 'Slovenčina (Slovakia)' },
+]
+const DATE_FORMATS = ['YYYY-MM-DD', 'DD/MM/YYYY', 'MM/DD/YYYY', 'DD.MM.YYYY', 'D MMM YYYY']
+
+// ── Backup ────────────────────────────────────────────────────────────────────
+const { mutate: runBackup, isPending: backingUp, error: backupError, data: lastBackupResult } = useMutation({
+  mutationFn: () => apiPost<BackupOut>('/backup/', {}),
+  onSuccess: () => refetchBackups(),
+})
+
+function fmtBytes(b: number): string {
+  if (b < 1024) return `${b} B`
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`
+  return `${(b / 1024 / 1024).toFixed(2)} MB`
+}
+
+function fmtIso(iso: string): string {
+  try { return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)) }
+  catch { return iso }
+}
+
+// ── Export ────────────────────────────────────────────────────────────────────
+const exportCsvUrl  = computed(() => `${getBaseUrl()}/export/transactions.csv`)
+const exportJsonUrl = computed(() => `${getBaseUrl()}/export/transactions.json`)
+
+// ── Import wizard ─────────────────────────────────────────────────────────────
+type ImportStep = 'idle' | 'config' | 'preview' | 'done'
+type ImportFormat = 'csv' | 'ofx' | 'json'
+
+const importStep   = ref<ImportStep>('idle')
+const importFile   = ref<File | null>(null)
+const importFormat = ref<ImportFormat | null>(null)
+const csvHeaders   = ref<string[]>([])
+const importError  = ref('')
+
+// CSV mapping
+const csvMap = ref<CsvColumnMapping>({
+  account_id: 0,
+  date_col: '',
+  amount_col: '',
+  date_format: '%Y-%m-%d',
+  currency: 'EUR',
+  type_col: null,
+  income_value: 'income',
+  description_col: null,
+  payee_col: null,
+  notes_col: null,
+})
+// OFX / JSON shared config
+const genericAccount = ref<number>(0)
+const genericCurrency = ref('EUR')
+
+const preview  = ref<ImportPreviewOut | null>(null)
+const importResult = ref<ImportResultOut | null>(null)
+
+function detectFormat(file: File): ImportFormat | null {
+  const ext = file.name.split('.').pop()?.toLowerCase()
+  if (ext === 'csv') return 'csv'
+  if (ext === 'ofx' || ext === 'qfx') return 'ofx'
+  if (ext === 'json') return 'json'
+  return null
+}
+
+async function parseCsvHeaders(file: File): Promise<string[]> {
+  return new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.onload = (e) => {
+      const text = e.target?.result as string
+      const firstLine = (text ?? '').split(/\r?\n/)[0]
+      const cols = firstLine.split(',').map(h => h.trim().replace(/^["']|["']$/g, ''))
+      resolve(cols.filter(Boolean))
+    }
+    reader.readAsText(file)
+  })
+}
+
+async function onFileChange(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0] ?? null
+  if (!file) return
+  importFile.value = file
+  importError.value = ''
+  const fmt = detectFormat(file)
+  if (!fmt) { importError.value = 'Unsupported file type. Use CSV, OFX, QFX, or JSON.'; return }
+  importFormat.value = fmt
+  if (fmt === 'csv') {
+    csvHeaders.value = await parseCsvHeaders(file)
+    csvMap.value.account_id = accounts.value?.[0]?.id ?? 0
+    if (csvHeaders.value.length > 0) {
+      // Try to auto-detect common column names
+      const headers = csvHeaders.value.map(h => h.toLowerCase())
+      const guess = (names: string[]) => {
+        for (const n of names) {
+          const idx = headers.findIndex(h => h.includes(n))
+          if (idx >= 0) return csvHeaders.value[idx]
+        }
+        return csvHeaders.value[0]
+      }
+      csvMap.value.date_col   = guess(['date', 'datum', 'data'])
+      csvMap.value.amount_col = guess(['amount', 'betrag', 'montant', 'sum'])
+      csvMap.value.description_col = headers.findIndex(h => h.includes('desc') || h.includes('note') || h.includes('memo')) >= 0
+        ? csvHeaders.value[headers.findIndex(h => h.includes('desc') || h.includes('note') || h.includes('memo'))]
+        : null
+    }
+  } else {
+    genericAccount.value = accounts.value?.[0]?.id ?? 0
+  }
+  importStep.value = 'config'
+}
+
+const { mutate: runPreview, isPending: previewing } = useMutation({
+  mutationFn: async () => {
+    if (!importFile.value) throw new Error('No file selected')
+    const fd = new FormData()
+    fd.append('file', importFile.value)
+    if (importFormat.value === 'csv') {
+      const m = { ...csvMap.value }
+      if (!m.type_col)        delete m.type_col
+      if (!m.description_col) delete m.description_col
+      if (!m.payee_col)       delete m.payee_col
+      if (!m.notes_col)       delete m.notes_col
+      fd.append('mapping', JSON.stringify(m))
+      return apiUpload<ImportPreviewOut>('/import/transactions/csv/preview', fd)
+    } else if (importFormat.value === 'ofx') {
+      fd.append('account_id', String(genericAccount.value))
+      fd.append('currency', genericCurrency.value)
+      return apiUpload<ImportPreviewOut>('/import/transactions/ofx/preview', fd)
+    } else {
+      if (genericAccount.value) fd.append('account_id', String(genericAccount.value))
+      return apiUpload<ImportPreviewOut>('/import/transactions/json/preview', fd)
+    }
+  },
+  onSuccess: (data) => { preview.value = data; importStep.value = 'preview' },
+  onError: (e: Error) => { importError.value = e.message },
+})
+
+const { mutate: confirmImport, isPending: confirming } = useMutation({
+  mutationFn: () => apiPost<ImportResultOut>('/import/transactions/confirm', {
+    transactions: preview.value!.valid,
+  }),
+  onSuccess: (data) => {
+    importResult.value = data
+    importStep.value = 'done'
+    qc.invalidateQueries({ queryKey: ['transactions'] })
+    qc.invalidateQueries({ queryKey: ['dashboard'] })
+  },
+  onError: (e: Error) => { importError.value = e.message },
+})
+
+function resetImport() {
+  importStep.value = 'idle'; importFile.value = null; importFormat.value = null
+  csvHeaders.value = []; preview.value = null; importResult.value = null; importError.value = ''
+}
+
+// ── Connection ────────────────────────────────────────────────────────────────
 const urlDraft = ref(store.backendUrl)
-const saved = ref(false)
-
-function save() {
+const urlSaved = ref(false)
+function saveUrl() {
   if (!urlDraft.value.trim()) return
   store.setBackendUrl(urlDraft.value)
-  saved.value = true
-  setTimeout(() => (saved.value = false), 2000)
+  urlSaved.value = true
+  setTimeout(() => (urlSaved.value = false), 2500)
 }
 
-function reset() {
-  store.resetBackendUrl()
-  urlDraft.value = store.backendUrl
+// ── Copy to clipboard ─────────────────────────────────────────────────────────
+const copied = ref('')
+async function copyText(text: string, key: string) {
+  await navigator.clipboard.writeText(text)
+  copied.value = key
+  setTimeout(() => (copied.value = ''), 1500)
 }
 
-function reRunWizard() {
-  appStore.wizardCompleted = false
-  router.push('/wizard')
-}
+// ── Shared classes ────────────────────────────────────────────────────────────
+const card    = 'rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden'
+const section = 'divide-y divide-gray-50 dark:divide-gray-800'
+const inputClass = 'w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-gray-900 dark:text-gray-100'
+const btnPrimary = 'flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors disabled:opacity-50'
+const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors'
 </script>
 
 <template>
-  <div class="px-6 py-8 max-w-2xl mx-auto space-y-6">
-    <div class="flex items-center gap-3">
-      <Settings class="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
-      <h1 class="text-2xl font-bold tracking-tight">Settings</h1>
+  <div class="flex flex-col h-full">
+    <!-- ── Header + Tabs ─────────────────────────────────────────────────── -->
+    <div class="px-4 sm:px-6 pt-6 pb-0 bg-white dark:bg-gray-900 border-b border-gray-100 dark:border-gray-800">
+      <div class="flex items-center gap-3 mb-4">
+        <Settings class="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
+        <h1 class="text-2xl font-bold tracking-tight">Settings</h1>
+      </div>
+      <nav class="flex gap-1 -mb-px">
+        <button v-for="[id, label] in [['general','General'],['data','Data'],['connection','Connection'],['about','About']]"
+          :key="id" @click="activeTab = id as Tab"
+          class="px-4 py-2.5 text-sm font-medium border-b-2 transition-colors"
+          :class="activeTab === id
+            ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400 dark:border-indigo-400'
+            : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'">
+          {{ label }}
+        </button>
+      </nav>
     </div>
 
-    <!-- Connection -->
-    <section
-      class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm divide-y divide-gray-100 dark:divide-gray-800"
-    >
-      <div class="px-5 py-4">
-        <p class="font-semibold text-sm">Backend connection</p>
-        <p class="text-xs text-gray-400 dark:text-gray-500 mt-0.5">
-          The URL where rMoney-backend is running.
-        </p>
-      </div>
+    <div class="flex-1 overflow-y-auto px-4 sm:px-6 py-6">
+      <div class="max-w-2xl mx-auto space-y-5">
 
-      <div class="px-5 py-5 space-y-3">
-        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">
-          Backend URL
-        </label>
-        <div class="flex gap-2">
-          <input
-            v-model="urlDraft"
-            type="url"
-            placeholder="http://127.0.0.1:8000"
-            class="flex-1 rounded-lg border border-gray-200 dark:border-gray-700
-                   bg-gray-50 dark:bg-gray-800 px-3 py-2 text-sm font-mono
-                   focus:outline-none focus:ring-2 focus:ring-indigo-400
-                   dark:text-gray-100 placeholder-gray-400"
-            @keyup.enter="save"
-          />
-          <button
-            @click="save"
-            class="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold
-                   bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shrink-0"
-          >
-            <CheckCircle v-if="saved" class="w-4 h-4" />
-            {{ saved ? 'Saved' : 'Save' }}
-          </button>
-          <button
-            @click="reset"
-            title="Reset to default"
-            class="p-2 rounded-lg border border-gray-200 dark:border-gray-700
-                   text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800
-                   transition-colors"
-          >
-            <RotateCcw class="w-4 h-4" />
-          </button>
-        </div>
-        <p class="text-xs text-gray-400 dark:text-gray-500">
-          Default: <code class="font-mono">http://127.0.0.1:8000</code>
-          &nbsp;·&nbsp; Change to your NAS IP for remote access.
-        </p>
-      </div>
-    </section>
+        <!-- ═══ GENERAL ═══════════════════════════════════════════════════════ -->
+        <template v-if="activeTab === 'general'">
+          <div :class="[card, section]">
+            <div class="px-5 py-4">
+              <p class="font-semibold text-sm text-gray-900 dark:text-gray-100">Preferences</p>
+              <p class="text-xs text-gray-400 mt-0.5">Regional and display settings.</p>
+            </div>
+            <div class="px-5 py-5 space-y-4">
+              <div class="space-y-1.5">
+                <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Base currency</label>
+                <input v-model="generalForm.base_currency" :class="inputClass" maxlength="3" placeholder="EUR" class="font-mono uppercase w-28" />
+              </div>
+              <div class="space-y-1.5">
+                <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Locale</label>
+                <select v-model="generalForm.locale" :class="inputClass">
+                  <option v-for="l in LOCALES" :key="l.value" :value="l.value">{{ l.label }}</option>
+                </select>
+              </div>
+              <div class="space-y-1.5">
+                <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Date format</label>
+                <select v-model="generalForm.date_format" :class="inputClass">
+                  <option v-for="f in DATE_FORMATS" :key="f" :value="f">{{ f }}</option>
+                </select>
+              </div>
+              <div class="space-y-1.5">
+                <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Theme</label>
+                <div class="flex gap-2 p-1 bg-gray-100 dark:bg-gray-800 rounded-xl w-fit">
+                  <button v-for="t in ['light','system','dark']" :key="t" type="button"
+                    @click="generalForm.theme = t" class="px-4 py-1.5 rounded-lg text-sm font-medium capitalize transition-colors"
+                    :class="generalForm.theme === t ? 'bg-white dark:bg-gray-700 text-indigo-600 shadow-sm' : 'text-gray-500'">
+                    {{ t }}
+                  </button>
+                </div>
+              </div>
+              <p v-if="generalError" class="text-sm text-red-500">{{ (generalError as Error).message }}</p>
+              <button :class="btnPrimary" :disabled="savingGeneral" @click="saveGeneral()">
+                <CheckCircle v-if="generalSaved" class="w-4 h-4" />
+                <Loader v-else-if="savingGeneral" class="w-4 h-4 animate-spin" />
+                {{ generalSaved ? 'Saved!' : savingGeneral ? 'Saving…' : 'Save preferences' }}
+              </button>
+            </div>
+          </div>
 
-    <!-- Setup wizard -->
-    <section
-      class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm divide-y divide-gray-100 dark:divide-gray-800"
-    >
-      <div class="px-5 py-4">
-        <p class="font-semibold text-sm">Setup Wizard</p>
-        <p class="text-xs text-gray-400 dark:text-gray-500 mt-0.5">
-          Re-run the first-run setup wizard to change your locale, currency, or access mode.
-        </p>
-      </div>
-      <div class="px-5 py-4">
-        <button
-          @click="reRunWizard"
-          class="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium
-                 border border-gray-200 dark:border-gray-700
-                 text-gray-700 dark:text-gray-300
-                 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
-        >
-          <Wand2 class="w-4 h-4 text-indigo-500" />
-          Re-run setup wizard
-        </button>
-      </div>
-    </section>
+          <!-- Re-run wizard -->
+          <div :class="[card, section]">
+            <div class="px-5 py-4">
+              <p class="font-semibold text-sm text-gray-900 dark:text-gray-100">Setup Wizard</p>
+              <p class="text-xs text-gray-400 mt-0.5">Re-run the first-run wizard to change locale, currency, or access mode.</p>
+            </div>
+            <div class="px-5 py-4">
+              <button :class="btnOutline" @click="appStore.wizardCompleted = false; router.push('/wizard')">
+                <Wand2 class="w-4 h-4 text-indigo-500" /> Re-run setup wizard
+              </button>
+            </div>
+          </div>
+        </template>
 
-    <!-- About -->
-    <section
-      class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm divide-y divide-gray-100 dark:divide-gray-800"
-    >
-      <div class="px-5 py-4">
-        <p class="font-semibold text-sm">About</p>
+        <!-- ═══ DATA ══════════════════════════════════════════════════════════ -->
+        <template v-if="activeTab === 'data'">
+
+          <!-- Backup -->
+          <div :class="[card, section]">
+            <div class="px-5 py-4">
+              <p class="font-semibold text-sm text-gray-900 dark:text-gray-100">Backup</p>
+              <p class="text-xs text-gray-400 mt-0.5">Daily automatic backups are already scheduled. Trigger a manual backup here.</p>
+            </div>
+            <div class="px-5 py-4 space-y-3">
+              <button :class="btnPrimary" :disabled="backingUp" @click="runBackup()">
+                <HardDrive v-if="!backingUp" class="w-4 h-4" />
+                <Loader v-else class="w-4 h-4 animate-spin" />
+                {{ backingUp ? 'Creating backup…' : 'Create backup now' }}
+              </button>
+              <p v-if="lastBackupResult" class="text-xs text-emerald-600 dark:text-emerald-400">
+                ✓ Backup saved: {{ lastBackupResult.backup }} ({{ fmtBytes(lastBackupResult.size_bytes) }})
+              </p>
+              <p v-if="backupError" class="text-xs text-red-500">{{ (backupError as Error).message }}</p>
+            </div>
+            <div v-if="backups && backups.length > 0" class="px-5 py-3">
+              <p class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">Recent backups</p>
+              <ul class="space-y-1">
+                <li v-for="b in backups.slice(0, 5)" :key="b.path"
+                  class="flex items-center justify-between text-xs text-gray-600 dark:text-gray-400 py-1 border-b border-gray-50 dark:border-gray-800 last:border-0">
+                  <span class="font-mono truncate mr-4">{{ b.name }}</span>
+                  <span class="shrink-0 text-gray-400">{{ fmtBytes(b.size_bytes) }} · {{ fmtIso(b.created_at) }}</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- Export -->
+          <div :class="[card, section]">
+            <div class="px-5 py-4">
+              <p class="font-semibold text-sm text-gray-900 dark:text-gray-100">Export</p>
+              <p class="text-xs text-gray-400 mt-0.5">Download all transactions. No filters applied — full export.</p>
+            </div>
+            <div class="px-5 py-4 flex flex-wrap gap-3">
+              <a :href="exportCsvUrl" download :class="btnOutline">
+                <FileText class="w-4 h-4 text-emerald-600" /> Export CSV
+              </a>
+              <a :href="exportJsonUrl" download :class="btnOutline">
+                <Download class="w-4 h-4 text-indigo-500" /> Export JSON
+              </a>
+            </div>
+          </div>
+
+          <!-- Import wizard -->
+          <div :class="[card, section]">
+            <div class="px-5 py-4">
+              <p class="font-semibold text-sm text-gray-900 dark:text-gray-100">Import</p>
+              <p class="text-xs text-gray-400 mt-0.5">Import transactions from a CSV, OFX/QFX bank export, or rMoney JSON file.</p>
+            </div>
+
+            <!-- Step: idle -->
+            <div v-if="importStep === 'idle'" class="px-5 py-4">
+              <label :class="[btnPrimary, 'cursor-pointer w-fit']">
+                <Upload class="w-4 h-4" /> Select file to import
+                <input type="file" class="hidden" accept=".csv,.ofx,.qfx,.json" @change="onFileChange" />
+              </label>
+              <p v-if="importError" class="mt-2 text-sm text-red-500">{{ importError }}</p>
+            </div>
+
+            <!-- Step: config -->
+            <div v-else-if="importStep === 'config'" class="px-5 py-5 space-y-4">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <FileText class="w-4 h-4 text-indigo-500" />
+                  <span class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ importFile?.name }}</span>
+                  <span class="text-xs px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 uppercase font-mono">{{ importFormat }}</span>
+                </div>
+                <button @click="resetImport" class="text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">Change file</button>
+              </div>
+
+              <!-- CSV mapping -->
+              <template v-if="importFormat === 'csv'">
+                <div class="grid grid-cols-2 gap-3">
+                  <div class="space-y-1.5">
+                    <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Account <span class="normal-case font-normal text-red-500">*</span></label>
+                    <select v-model="csvMap.account_id" :class="inputClass">
+                      <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
+                    </select>
+                  </div>
+                  <div class="space-y-1.5">
+                    <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Currency <span class="normal-case font-normal text-red-500">*</span></label>
+                    <input v-model="csvMap.currency" :class="inputClass" maxlength="3" class="font-mono uppercase" />
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                  <div class="space-y-1.5">
+                    <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Date column <span class="normal-case font-normal text-red-500">*</span></label>
+                    <select v-model="csvMap.date_col" :class="inputClass">
+                      <option v-for="h in csvHeaders" :key="h" :value="h">{{ h }}</option>
+                    </select>
+                  </div>
+                  <div class="space-y-1.5">
+                    <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Amount column <span class="normal-case font-normal text-red-500">*</span></label>
+                    <select v-model="csvMap.amount_col" :class="inputClass">
+                      <option v-for="h in csvHeaders" :key="h" :value="h">{{ h }}</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="space-y-1.5">
+                  <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Date format <span class="normal-case text-gray-400 font-normal">(Python strptime)</span></label>
+                  <input v-model="csvMap.date_format" :class="inputClass" placeholder="%Y-%m-%d" class="font-mono" />
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                  <div class="space-y-1.5">
+                    <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Type column <span class="normal-case font-normal">(optional)</span></label>
+                    <select v-model="csvMap.type_col" :class="inputClass">
+                      <option :value="null">— auto from sign —</option>
+                      <option v-for="h in csvHeaders" :key="h" :value="h">{{ h }}</option>
+                    </select>
+                  </div>
+                  <div v-if="csvMap.type_col" class="space-y-1.5">
+                    <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Income value</label>
+                    <input v-model="csvMap.income_value" :class="inputClass" placeholder="income" />
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                  <div class="space-y-1.5">
+                    <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Notes column <span class="normal-case font-normal">(optional)</span></label>
+                    <select v-model="csvMap.notes_col" :class="inputClass">
+                      <option :value="null">— none —</option>
+                      <option v-for="h in csvHeaders" :key="h" :value="h">{{ h }}</option>
+                    </select>
+                  </div>
+                  <div class="space-y-1.5">
+                    <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Payee column <span class="normal-case font-normal">(optional)</span></label>
+                    <select v-model="csvMap.payee_col" :class="inputClass">
+                      <option :value="null">— none —</option>
+                      <option v-for="h in csvHeaders" :key="h" :value="h">{{ h }}</option>
+                    </select>
+                  </div>
+                </div>
+              </template>
+
+              <!-- OFX / JSON config -->
+              <template v-else>
+                <div class="grid grid-cols-2 gap-3">
+                  <div class="space-y-1.5">
+                    <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">
+                      {{ importFormat === 'ofx' ? 'Target account *' : 'Account override (optional)' }}
+                    </label>
+                    <select v-model="genericAccount" :class="inputClass">
+                      <option v-if="importFormat === 'json'" :value="0">— use file's account_id —</option>
+                      <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
+                    </select>
+                  </div>
+                  <div v-if="importFormat === 'ofx'" class="space-y-1.5">
+                    <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Currency *</label>
+                    <input v-model="genericCurrency" :class="inputClass" maxlength="3" class="font-mono uppercase" />
+                  </div>
+                </div>
+              </template>
+
+              <p v-if="importError" class="text-sm text-red-500">{{ importError }}</p>
+              <div class="flex gap-3 pt-1">
+                <button :class="btnOutline" @click="resetImport"><ArrowLeft class="w-4 h-4" /> Back</button>
+                <button :class="btnPrimary" :disabled="previewing" @click="runPreview()">
+                  <Loader v-if="previewing" class="w-4 h-4 animate-spin" />
+                  {{ previewing ? 'Analysing…' : 'Preview import' }}
+                </button>
+              </div>
+            </div>
+
+            <!-- Step: preview -->
+            <div v-else-if="importStep === 'preview' && preview" class="px-5 py-5 space-y-4">
+              <!-- Summary pills -->
+              <div class="flex flex-wrap gap-2">
+                <span class="px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">
+                  Total: {{ preview.rows_total }}
+                </span>
+                <span class="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400">
+                  ✓ Valid: {{ preview.rows_valid }}
+                </span>
+                <span v-if="preview.rows_duplicate > 0" class="px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400">
+                  ⚠ Duplicates skipped: {{ preview.rows_duplicate }}
+                </span>
+                <span v-if="preview.rows_invalid > 0" class="px-3 py-1 rounded-full text-xs font-semibold bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400">
+                  ✗ Invalid: {{ preview.rows_invalid }}
+                </span>
+              </div>
+
+              <!-- Errors -->
+              <div v-if="preview.errors.length > 0" class="rounded-xl bg-red-50 dark:bg-red-900/20 p-3 space-y-1">
+                <p class="text-xs font-semibold text-red-700 dark:text-red-400 flex items-center gap-1">
+                  <AlertCircle class="w-3.5 h-3.5" /> Parse errors (rows will be skipped)
+                </p>
+                <ul class="space-y-0.5 mt-1">
+                  <li v-for="err in preview.errors.slice(0, 5)" :key="err.row" class="text-xs text-red-600 dark:text-red-400 font-mono">
+                    Row {{ err.row }}: {{ err.message }}
+                  </li>
+                  <li v-if="preview.errors.length > 5" class="text-xs text-red-500">… and {{ preview.errors.length - 5 }} more</li>
+                </ul>
+              </div>
+
+              <!-- Valid rows preview table -->
+              <div v-if="preview.valid.length > 0" class="rounded-xl border border-gray-100 dark:border-gray-800 overflow-hidden">
+                <table class="w-full text-xs">
+                  <thead class="bg-gray-50 dark:bg-gray-800/50">
+                    <tr class="text-[10px] uppercase tracking-wide text-gray-400">
+                      <th class="px-3 py-2 text-left">Date</th>
+                      <th class="px-3 py-2 text-left">Type</th>
+                      <th class="px-3 py-2 text-right">Amount</th>
+                      <th class="px-3 py-2 text-left hidden sm:table-cell">Notes</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-gray-50 dark:divide-gray-800">
+                    <tr v-for="(tx, i) in (preview.valid as TransactionCreate[]).slice(0, 10)" :key="i" class="text-gray-600 dark:text-gray-400">
+                      <td class="px-3 py-1.5 tabular-nums">{{ tx.date }}</td>
+                      <td class="px-3 py-1.5">
+                        <span :class="tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'">{{ tx.type }}</span>
+                      </td>
+                      <td class="px-3 py-1.5 text-right tabular-nums font-mono">{{ Number(tx.amount).toFixed(2) }} {{ tx.currency }}</td>
+                      <td class="px-3 py-1.5 truncate max-w-[120px] hidden sm:table-cell">{{ tx.notes ?? '—' }}</td>
+                    </tr>
+                    <tr v-if="preview.valid.length > 10">
+                      <td colspan="4" class="px-3 py-1.5 text-center text-gray-400">… and {{ preview.valid.length - 10 }} more rows</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div v-else class="text-sm text-gray-400 py-2">No valid rows to import.</div>
+
+              <p v-if="importError" class="text-sm text-red-500">{{ importError }}</p>
+              <div class="flex gap-3 pt-1">
+                <button :class="btnOutline" @click="importStep = 'config'"><ArrowLeft class="w-4 h-4" /> Back</button>
+                <button v-if="preview.rows_valid > 0" :class="btnPrimary" :disabled="confirming" @click="confirmImport()">
+                  <Loader v-if="confirming" class="w-4 h-4 animate-spin" />
+                  {{ confirming ? 'Importing…' : `Import ${preview.rows_valid} transactions` }}
+                </button>
+              </div>
+            </div>
+
+            <!-- Step: done -->
+            <div v-else-if="importStep === 'done' && importResult" class="px-5 py-5 space-y-3">
+              <div class="rounded-xl bg-emerald-50 dark:bg-emerald-900/20 p-4 space-y-1">
+                <p class="font-semibold text-sm text-emerald-700 dark:text-emerald-400">Import complete!</p>
+                <p class="text-xs text-emerald-600 dark:text-emerald-400">
+                  {{ importResult.inserted }} transactions imported · {{ importResult.skipped_duplicates }} duplicates skipped
+                </p>
+              </div>
+              <button :class="btnOutline" @click="resetImport">Import another file</button>
+            </div>
+          </div>
+        </template>
+
+        <!-- ═══ CONNECTION ════════════════════════════════════════════════════ -->
+        <template v-if="activeTab === 'connection'">
+          <div :class="[card, section]">
+            <div class="px-5 py-4">
+              <p class="font-semibold text-sm text-gray-900 dark:text-gray-100">Backend connection</p>
+              <p class="text-xs text-gray-400 mt-0.5">The URL where rMoney-backend is running.</p>
+            </div>
+            <div class="px-5 py-5 space-y-3">
+              <div class="flex gap-2">
+                <input v-model="urlDraft" type="url" placeholder="http://127.0.0.1:8000" :class="inputClass" @keyup.enter="saveUrl" />
+                <button @click="saveUrl" :class="btnPrimary" class="shrink-0">
+                  <CheckCircle v-if="urlSaved" class="w-4 h-4" />
+                  {{ urlSaved ? 'Saved' : 'Save' }}
+                </button>
+                <button @click="store.resetBackendUrl(); urlDraft = store.backendUrl" title="Reset to default"
+                  class="p-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
+                  <RotateCcw class="w-4 h-4" />
+                </button>
+              </div>
+              <p class="text-xs text-gray-400">
+                Default: <code class="font-mono">http://127.0.0.1:8000</code>
+                &nbsp;·&nbsp; Change to your NAS IP for remote access.
+              </p>
+            </div>
+          </div>
+        </template>
+
+        <!-- ═══ ABOUT ═════════════════════════════════════════════════════════ -->
+        <template v-if="activeTab === 'about'">
+          <div :class="[card, section]">
+            <div class="px-5 py-4">
+              <p class="font-semibold text-sm text-gray-900 dark:text-gray-100">About rMoney</p>
+            </div>
+            <div class="px-5 py-4 space-y-2.5 text-sm">
+              <div class="flex justify-between">
+                <span class="text-gray-500 dark:text-gray-400">App version</span>
+                <span class="font-mono font-semibold text-gray-800 dark:text-gray-200">{{ backendInfo?.version ?? '—' }}</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-gray-500 dark:text-gray-400">Network mode</span>
+                <span class="font-semibold" :class="backendInfo?.network_mode ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'">
+                  {{ backendInfo?.network_mode ? 'Enabled' : 'Localhost only' }}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- File paths -->
+          <div :class="[card, section]">
+            <div class="px-5 py-4">
+              <p class="font-semibold text-sm text-gray-900 dark:text-gray-100">File locations</p>
+              <p class="text-xs text-gray-400 mt-0.5">Paths used by the backend. Click the copy icon to copy to clipboard.</p>
+            </div>
+            <div class="px-5 py-4 space-y-3">
+              <div v-for="[label, key] in [['Database', 'db_path'], ['Backups', 'backup_dir'], ['Logs', 'log_dir']]"
+                :key="label" class="space-y-1">
+                <p class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">{{ label }}</p>
+                <div class="flex items-center gap-2">
+                  <code class="flex-1 text-xs font-mono text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-gray-800 border border-gray-100 dark:border-gray-800 rounded-lg px-3 py-2 truncate">
+                    {{ backendInfo ? backendInfo[key as keyof BackendInfoOut] : '—' }}
+                  </code>
+                  <button @click="copyText(String(backendInfo?.[key as keyof BackendInfoOut] ?? ''), key)"
+                    class="shrink-0 p-2 rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
+                    <CheckCircle v-if="copied === key" class="w-4 h-4 text-emerald-500" />
+                    <Copy v-else class="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </template>
+
       </div>
-      <div class="px-5 py-4 space-y-1 text-sm text-gray-500 dark:text-gray-400">
-        <p><span class="font-medium text-gray-700 dark:text-gray-300">App:</span> rMoney</p>
-        <p><span class="font-medium text-gray-700 dark:text-gray-300">Version:</span> 0.1.0</p>
-        <p>
-          <span class="font-medium text-gray-700 dark:text-gray-300">Backend:</span>
-          {{ store.backendUrl }}
-        </p>
-      </div>
-    </section>
+    </div>
   </div>
 </template>
