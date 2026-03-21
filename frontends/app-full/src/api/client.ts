@@ -40,6 +40,27 @@ export async function apiPost<T>(path: string, body: unknown): Promise<T> {
   return res.json() as Promise<T>
 }
 
+export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(`${baseUrl()}${path}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) {
+    const detail = await res.text()
+    throw new ApiError(res.status, detail || `PATCH ${path} failed: ${res.status}`)
+  }
+  return res.json() as Promise<T>
+}
+
+export async function apiDelete(path: string): Promise<void> {
+  const res = await fetch(`${baseUrl()}${path}`, { method: 'DELETE' })
+  if (!res.ok && res.status !== 204) {
+    const detail = await res.text()
+    throw new ApiError(res.status, detail || `DELETE ${path} failed: ${res.status}`)
+  }
+}
+
 // ── Domain types ──────────────────────────────────────────────────────────────
 
 export interface AccountBalance {
@@ -110,10 +131,61 @@ export interface TransactionCreate {
   category_id?: number | null
   envelope_id?: number | null
   payee_id?: number | null
+  recurrence_id?: number | null
 }
 
 export interface TransactionOut extends TransactionCreate {
   id: number
+  created_at: string
+  updated_at: string
+}
+
+export interface TransactionListOut {
+  total: number
+  items: TransactionOut[]
+}
+
+export interface CategoryOut {
+  id: number
+  name: string
+  type: 'income' | 'expense'
+  created_at: string
+  updated_at: string
+}
+
+export interface EnvelopeOut {
+  id: number
+  name: string
+  created_at: string
+  updated_at: string
+}
+
+export interface PayeeOut {
+  id: number
+  name: string
+  created_at: string
+  updated_at: string
+}
+
+export interface RecurrenceOut {
+  id: number
+  frequency: 'daily' | 'weekly' | 'monthly' | 'yearly'
+  next_due_date: string
+  end_date: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface PlanOut {
+  id: number
+  name: string
+  envelope_id: number | null
+  category_id: number | null
+  plan_type: 'recurring' | 'one_off'
+  period_type: 'week' | 'month' | 'quarter' | 'year'
+  amount: string
+  start_date: string
+  end_date: string | null
   created_at: string
   updated_at: string
 }

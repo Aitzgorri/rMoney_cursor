@@ -337,7 +337,7 @@ This phase is about learning the toolchain, not building features.
 
 ## Phase 11 — Finance Pages
 
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 **Goal**: Users can fully manage income, expenses, accounts, and categories.
 
@@ -348,6 +348,24 @@ This phase is about learning the toolchain, not building features.
 5. Categories and envelopes management
 6. Budget plans page (recurring and one-off plan creation)
 7. Budget vs actual report view
+
+**Implemented:**
+- `src/api/client.ts` — added `apiPatch`, `apiDelete` helpers; added `TransactionListOut`, `CategoryOut`, `EnvelopeOut`, `PayeeOut`, `RecurrenceOut`, `PlanOut` interfaces; added `recurrence_id` field to `TransactionCreate`
+- `src/components/ConfirmDialog.vue` — reusable animated confirm/delete dialog
+- `src/components/TransactionFormModal.vue` — full create/edit form: income/expense toggle, amount + currency auto-fill from account, account select, date, payee datalist autocomplete (creates new payee on-the-fly if name not found), category (filtered by transaction type), envelope, notes, recurrence link; posts via `useMutation` and invalidates `transactions` + `dashboard` caches
+- `src/components/AccountFormModal.vue` — create/edit account: name, type (bank/cash/credit/savings/investment/other), 3-letter currency, description
+- `src/components/CategoryFormModal.vue` — create/edit category: name, income/expense type toggle
+- `src/components/EnvelopeFormModal.vue` — create/edit envelope: name only
+- `src/components/RecurrenceFormModal.vue` — create/edit recurrence: frequency (daily/weekly/monthly/yearly), next due date, optional end date
+- `src/components/PlanFormModal.vue` — create/edit budget plan: name, recurring/one-off toggle, period (week/month/quarter/year), amount, optional envelope & category, start/end dates
+- `src/pages/FinancePage.vue` — full 4-tab implementation:
+  - **Transactions**: search by notes, filter by type/account/date range, paginated table (20/page with prev/next), edit/delete per row
+  - **Accounts**: table with type/currency/active-status toggle (enable/disable without delete), edit/delete
+  - **Categories & Envelopes**: side-by-side lists with add/edit/delete, category colour-coded by type
+  - **Recurring**: table of recurrences with frequency/next-due/end-date, edit/delete
+- `src/pages/BudgetPage.vue` — full 2-tab implementation:
+  - **Plans**: plans grouped by envelope, showing type/period/amount/start date; add/edit/delete
+  - **vs Actual**: current-month envelope budget table — planned, spent, remaining, % progress bar (green/amber/red); totals row at the bottom
 
 ---
 
