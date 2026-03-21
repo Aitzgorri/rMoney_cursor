@@ -1,0 +1,196 @@
+"""
+Finance ORM models: settings, accounts, payees, categories, envelopes,
+recurrences, transactions, plans.
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from decimal import Decimal
+from enum import Enum as PyEnum
+
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Numeric,
+    String,
+    Text,
+    func,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from database import Base
+from models._base import TimestampMixin
+
+
+# ---------------------------------------------------------------------------
+# Enums
+# ---------------------------------------------------------------------------
+
+
+class TransactionType(str, PyEnum):
+    income = "income"
+    expense = "expense"
+
+
+class PlanType(str, PyEnum):
+    recurring = "recurring"
+    one_off = "one_off"
+
+
+class PeriodType(str, PyEnum):
+    week = "week"
+    month = "month"
+    quarter = "quarter"
+    year = "year"
+
+
+class RecurrenceFrequency(str, PyEnum):
+    daily = "daily"
+    weekly = "weekly"
+    monthly = "monthly"
+    yearly = "yearly"
+
+
+class CategoryType(str, PyEnum):
+    income = "income"
+    expense = "expense"
+
+
+# ---------------------------------------------------------------------------
+# Models
+# ---------------------------------------------------------------------------
+
+
+class Setting(TimestampMixin, Base):
+    """Singleton table for user-level preferences."""
+
+    __tablename__ = "settings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    base_currency: Mapped[str] = mapped_column(String(3), nullable=False, default="EUR")
+    locale: Mapped[str] = mapped_column(String(20), nullable=False, default="en-GB")
+    date_format: Mapped[str] = mapped_column(String(30), nullable=False, default="YYYY-MM-DD")
+    theme: Mapped[str] = mapped_column(String(20), nullable=False, default="system")
+
+
+class Account(TimestampMixin, Base):
+    __tablename__ = "accounts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    account_type: Mapped[str] = mapped_column(String(30), nullable=False, default="bank")
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="EUR")
+    description: Mapped[str | None] = mapped_column(String(500))
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+    transactions: Mapped[list[Transaction]] = relationship(
+        back_populates="account", cascade="all, delete-orphan"
+    )
+
+
+class Payee(TimestampMixin, Base):
+    __tablename__ = "payees"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+
+    transactions: Mapped[list[Transaction]] = relationship(back_populates="payee")
+
+
+class Category(TimestampMixin, Base):
+    __tablename__ = "categories"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    type: Mapped[CategoryType] = mapped_column(
+        Enum(CategoryType), nullable=False, default=CategoryType.expense
+    )
+
+    transactions: Mapped[list[Transaction]] = relationship(back_populates="category")
+    plans: Mapped[list[Plan]] = relationship(back_populates="category")
+
+
+class Envelope(TimestampMixin, Base):
+    """Budget envelope — named grouping for tracking spending against a plan."""
+
+    __tablename__ = "envelopes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+
+    transactions: Mapped[list[Transaction]] = relationship(back_populates="envelope")
+    plans: Mapped[list[Plan]] = relationship(back_populates="envelope")
+
+
+class Recurrence(TimestampMixin, Base):
+    """Template for a recurring transaction."""
+
+    __tablename__ = "recurrences"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    frequency: Mapped[RecurrenceFrequency] = mapped_column(
+        Enum(RecurrenceFrequency), nullable=False
+    )
+    next_due_date: Mapped[date] = mapped_column(Date, nullable=False)
+    end_date: Mapped[date | None] = mapped_column(Date)
+
+    transactions: Mapped[list[Transaction]] = relationship(back_populates="recurrence")
+
+
+class Transaction(TimestampMixin, Base):
+    __tablename__ = "transactions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("accounts.id", ondelete="RESTRICT"), nullable=False
+    )
+    date: Mapped[date] = mapped_column(Date, nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    type: Mapped[TransactionType] = mapped_column(Enum(TransactionType), nullable=False)
+    category_id: Mapped[int | None] = mapped_column(
+        ForeignKey("categories.id", ondelete="SET NULL")
+    )
+    envelope_id: Mapped[int | None] = mapped_column(
+        ForeignKey("envelopes.id", ondelete="SET NULL")
+    )
+    payee_id: Mapped[int | None] = mapped_column(
+        ForeignKey("payees.id", ondelete="SET NULL")
+    )
+    notes: Mapped[str | None] = mapped_column(String(1000))
+    recurrence_id: Mapped[int | None] = mapped_column(
+        ForeignKey("recurrences.id", ondelete="SET NULL")
+    )
+
+    account: Mapped[Account] = relationship(back_populates="transactions")
+    category: Mapped[Category | None] = relationship(back_populates="transactions")
+    envelope: Mapped[Envelope | None] = relationship(back_populates="transactions")
+    payee: Mapped[Payee | None] = relationship(back_populates="transactions")
+    recurrence: Mapped[Recurrence | None] = relationship(back_populates="transactions")
+
+
+class Plan(TimestampMixin, Base):
+    """Budget plan — either recurring (repeats each period) or one-off."""
+
+    __tablename__ = "plans"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    category_id: Mapped[int | None] = mapped_column(
+        ForeignKey("categories.id", ondelete="SET NULL")
+    )
+    envelope_id: Mapped[int | None] = mapped_column(
+        ForeignKey("envelopes.id", ondelete="SET NULL")
+    )
+    plan_type: Mapped[PlanType] = mapped_column(Enum(PlanType), nullable=False)
+    period_type: Mapped[PeriodType] = mapped_column(Enum(PeriodType), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    end_date: Mapped[date | None] = mapped_column(Date)
+
+    category: Mapped[Category | None] = relationship(back_populates="plans")
+    envelope: Mapped[Envelope | None] = relationship(back_populates="plans")
