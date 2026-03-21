@@ -414,7 +414,7 @@ This phase is about learning the toolchain, not building features.
    - `target/release/bundle/msi/rMoney_0.1.0_x64_en-US.msi` (WiX installer)
    - `target/release/bundle/nsis/rMoney_0.1.0_x64-setup.exe` (NSIS installer)
 6. ⏳ Android build — prerequisites documented in `docs/android-build.md`; requires Android Studio + SDK + NDK + Rust Android targets. Run `npm run tauri android init` once the SDK is available. Android app connects to a backend on the local network (no bundled backend in v1.0).
-7. ⏳ Set the real GitHub Releases API URL in `src/composables/useUpdateCheck.ts` once the repository is published.
+7. ✅ GitHub Releases API URL set in `frontends/app-full/src/composables/useUpdateCheck.ts` — `https://api.github.com/repos/Aitzgorri/rMoney/releases/latest`
 
 **Key files changed:**
 - `src-tauri/tauri.conf.json` — complete production configuration
@@ -426,7 +426,7 @@ This phase is about learning the toolchain, not building features.
 **Update mechanism (already implemented in previous step):**
 
 The app uses an in-app notification approach — no code signing, no auto-install, works on all platforms:
-- `src/composables/useUpdateCheck.ts` — fetches `https://api.github.com/repos/…/releases/latest`, compares semver with the current version, returns `{ available, latestVersion, releaseUrl }`; errors are silently ignored
+- `src/composables/useUpdateCheck.ts` — fetches `https://api.github.com/repos/Aitzgorri/rMoney/releases/latest`, compares semver with the current version, returns `{ available, latestVersion, releaseUrl }`; errors are silently ignored
 - `src/stores/app.ts` — `checkUpdate(currentVersion)` (called once per session after the first successful health ping), `dismissUpdate()`; state: `updateAvailable`, `latestVersion`, `releaseUrl`, `updateDismissed`
 - `src/layouts/AppLayout.vue` — dismissible amber banner below the offline banner: shows "rMoney v{x} is available — Download"; clicking Download opens the GitHub release in the system browser (via `tauri-plugin-opener` in Tauri, `window.open` in browser dev mode)
 - `tauri-plugin-opener` — registered in `Cargo.toml`, `lib.rs`, `capabilities/default.json`, and `package.json`; enables opening external URLs in the system browser from within the Tauri webview
@@ -444,8 +444,6 @@ The app uses an in-app notification approach — no code signing, no auto-instal
 3. ✅ Performance review: backend seed script `backend/scripts/seed_perf.py` benchmarks key queries on large datasets
 4. ✅ Accessibility review: ARIA attributes, keyboard navigation, screen reader support, automated axe-core checks
 5. ✅ Final UX review: form validation, destructive action confirmations, error surfacing, reactive bug fixes
-
-**TODO (post-release):** Set real GitHub Releases API URL in `src/composables/useUpdateCheck.ts` once the repository is published.
 
 ---
 
