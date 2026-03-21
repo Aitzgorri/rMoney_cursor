@@ -13,8 +13,8 @@
     "windows": [
       {
         "title": "rMoney",
-        "width": 900,
-        "height": 700,
+        "width": 1100,
+        "height": 720,
         "minWidth": 480,
         "minHeight": 500,
         "resizable": true,
@@ -34,6 +34,42 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "publisher": "rMoney",
+    "copyright": "Copyright © 2025 rMoney",
+    "category": "Finance",
+    "shortDescription": "Local-first personal finance tracker",
+    "longDescription": "rMoney is a privacy-first personal finance application that stores all your data locally. Track transactions, manage budgets with envelopes, and monitor your accounts — no cloud subscription required.",
+    "windows": {
+      "certificateThumbprint": null,
+      "digestAlgorithm": "sha256",
+      "timestampUrl": "",
+      "wix": {
+        "language": "en-US"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English"],
+        "displayLanguageSelector": false,
+        "installerIcon": "icons/icon.ico",
+        "headerImage": null,
+        "sidebarImage": null,
+        "installerHooks": "nsis/uninstall.nsh"
+      }
+    },
+    "macOS": {
+      "frameworks": [],
+      "minimumSystemVersion": "10.15",
+      "signingIdentity": null,
+      "entitlements": null
+    },
+    "linux": {
+      "deb": {
+        "depends": []
+      },
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    }
   }
 }
