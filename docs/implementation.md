@@ -185,7 +185,7 @@ This phase is about learning the toolchain, not building features.
 
 1. Configure Alembic (`alembic init`, point to `backend/database.py`)
 2. Create SQLAlchemy models in `backend/models/` in dependency order:
-   - `settings`, `accounts`, `payees`, `categories`, `budget_categories`
+   - `settings`, `accounts`, `payees`, `categories`, `envelopes`
    - `transactions`, `recurrences`
    - `plans`
    - `assets`, `asset_prices`, `dividend_events`
@@ -205,7 +205,7 @@ This phase is about learning the toolchain, not building features.
 1. Implement routers and Pydantic schemas for:
    - Accounts
    - Payees
-   - Categories and budget categories
+   - Categories and envelopes
    - Transactions (create, read, update, delete, list with filters)
    - Recurrences (recurring transaction templates)
 2. Implement budget plans router (recurring and one-off modes)
@@ -363,7 +363,7 @@ This phase is about learning the toolchain, not building features.
 2. Transaction entry form (with payee autocomplete, category picker, account picker)
 3. Recurring transactions management
 4. Accounts management page
-5. Categories and budget categories management
+5. Categories and envelopes management
 6. Budget plans page (recurring and one-off plan creation)
 7. Budget vs actual report view
 

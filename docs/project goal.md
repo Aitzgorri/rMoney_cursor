@@ -5,8 +5,8 @@ App name: rMoney
 
 # USER FUNCTIONALITIES CONSIDERATIONS
 ## User shall be able to store income and expenses
-## User shall be able to track each income or expense record at the level of where the transaction occurred (cash, specific bank account etc.), income or expense category and budget category
-## User shall be able to create plan for income or expense category at various time period levels (e.g. month, year etc.) and also plan for budget categories at various time period levels
+## User shall be able to track each income or expense record at the level of where the transaction occurred (cash, specific bank account etc.), income or expense category and envelope
+## User shall be able to create plan for income or expense category at various time period levels (e.g. month, year etc.) and also plan for envelopes at various time period levels
 ## User shall be able to plan average income or expenses for specific time periods or specific income or expende estimations for specific time periods. For example in July specific expense amount for vacation
 ## Each income or expense record shall also track payee
 ## User shall be able to track various investments - stocks, crypto, cash in various currencies
