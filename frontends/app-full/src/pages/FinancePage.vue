@@ -1,29 +1,379 @@
 <script setup lang="ts">
-import { Wallet } from 'lucide-vue-next'
+import { ref, computed } from 'vue'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
+import { Wallet, Building2, Tag, Repeat, Plus, Pencil, Trash2, ToggleLeft, ToggleRight, Search, ChevronLeft, ChevronRight } from 'lucide-vue-next'
+import { apiGet, apiPatch, apiDelete, type AccountOut, type CategoryOut, type EnvelopeOut, type PayeeOut, type RecurrenceOut, type TransactionOut, type TransactionListOut } from '@/api/client'
+import TransactionFormModal from '@/components/TransactionFormModal.vue'
+import AccountFormModal from '@/components/AccountFormModal.vue'
+import CategoryFormModal from '@/components/CategoryFormModal.vue'
+import EnvelopeFormModal from '@/components/EnvelopeFormModal.vue'
+import RecurrenceFormModal from '@/components/RecurrenceFormModal.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
+
+// ── Tabs ──────────────────────────────────────────────────────────────────────
+type Tab = 'transactions' | 'accounts' | 'categories' | 'recurrences'
+const activeTab = ref<Tab>('transactions')
+const tabs: { id: Tab; label: string; icon: typeof Wallet }[] = [
+  { id: 'transactions', label: 'Transactions', icon: Wallet },
+  { id: 'accounts',     label: 'Accounts',     icon: Building2 },
+  { id: 'categories',   label: 'Categories',   icon: Tag },
+  { id: 'recurrences',  label: 'Recurring',    icon: Repeat },
+]
+
+const qc = useQueryClient()
+
+// ── Shared queries ────────────────────────────────────────────────────────────
+const { data: accounts   } = useQuery<AccountOut[]>({ queryKey: ['accounts'],    queryFn: () => apiGet('/accounts/') })
+const { data: categories } = useQuery<CategoryOut[]>({ queryKey: ['categories'], queryFn: () => apiGet('/categories/') })
+const { data: envelopes  } = useQuery<EnvelopeOut[]>({ queryKey: ['envelopes'],  queryFn: () => apiGet('/envelopes/') })
+const { data: payees     } = useQuery<PayeeOut[]>({ queryKey: ['payees'],        queryFn: () => apiGet('/payees/') })
+const { data: recurrences} = useQuery<RecurrenceOut[]>({ queryKey: ['recurrences'], queryFn: () => apiGet('/recurrences/') })
+
+// ── Transactions tab ──────────────────────────────────────────────────────────
+const PAGE_SIZE = 20
+const txPage    = ref(0)
+const txSearch  = ref('')
+const txType    = ref('')
+const txAccount = ref<number | ''>('')
+const txCat     = ref<number | ''>('')
+const txDateFrom= ref('')
+const txDateTo  = ref('')
+
+function resetFilters() {
+  txPage.value = 0; txSearch.value = ''; txType.value = ''; txAccount.value = ''; txCat.value = ''; txDateFrom.value = ''; txDateTo.value = ''
+}
+
+const txQueryKey = computed(() => ['transactions', txPage.value, txSearch.value, txType.value, txAccount.value, txCat.value, txDateFrom.value, txDateTo.value])
+
+const { data: txData } = useQuery<TransactionListOut>({
+  queryKey: txQueryKey,
+  queryFn: () => {
+    const p = new URLSearchParams()
+    p.set('skip', String(txPage.value * PAGE_SIZE))
+    p.set('limit', String(PAGE_SIZE))
+    if (txSearch.value)  p.set('search', txSearch.value)
+    if (txType.value)    p.set('type', txType.value)
+    if (txAccount.value) p.set('account_id', String(txAccount.value))
+    if (txCat.value)     p.set('category_id', String(txCat.value))
+    if (txDateFrom.value)p.set('date_from', txDateFrom.value)
+    if (txDateTo.value)  p.set('date_to', txDateTo.value)
+    return apiGet<TransactionListOut>(`/transactions/?${p}`)
+  },
+})
+
+const totalPages = computed(() => Math.ceil((txData.value?.total ?? 0) / PAGE_SIZE))
+
+// ── Modal state ───────────────────────────────────────────────────────────────
+type ModalState<T> = { open: boolean; item: T | null }
+
+const txModal   = ref<ModalState<TransactionOut>>({ open: false, item: null })
+const accModal  = ref<ModalState<AccountOut>>({ open: false, item: null })
+const catModal  = ref<ModalState<CategoryOut>>({ open: false, item: null })
+const envModal  = ref<ModalState<{ id: number; name: string; created_at: string; updated_at: string }>>({ open: false, item: null })
+const recModal  = ref<ModalState<RecurrenceOut>>({ open: false, item: null })
+const confirm   = ref({ open: false, message: '', onConfirm: () => {} })
+
+function openConfirm(message: string, action: () => void) {
+  confirm.value = { open: true, message, onConfirm: action }
+}
+function runConfirm() { confirm.value.onConfirm(); confirm.value.open = false }
+
+// ── Delete mutations ──────────────────────────────────────────────────────────
+const delTx  = useMutation({ mutationFn: (id: number) => apiDelete(`/transactions/${id}`),   onSuccess: () => { qc.invalidateQueries({ queryKey: ['transactions'] }); qc.invalidateQueries({ queryKey: ['dashboard'] }) } })
+const delAcc = useMutation({ mutationFn: (id: number) => apiDelete(`/accounts/${id}`),       onSuccess: () => { qc.invalidateQueries({ queryKey: ['accounts'] }) } })
+const delCat = useMutation({ mutationFn: (id: number) => apiDelete(`/categories/${id}`),     onSuccess: () => { qc.invalidateQueries({ queryKey: ['categories'] }) } })
+const delEnv = useMutation({ mutationFn: (id: number) => apiDelete(`/envelopes/${id}`),      onSuccess: () => { qc.invalidateQueries({ queryKey: ['envelopes'] }) } })
+const delRec = useMutation({ mutationFn: (id: number) => apiDelete(`/recurrences/${id}`),    onSuccess: () => { qc.invalidateQueries({ queryKey: ['recurrences'] }) } })
+const toggleAcc = useMutation({
+  mutationFn: ({ id, active }: { id: number; active: boolean }) => apiPatch<AccountOut>(`/accounts/${id}`, { is_active: active }),
+  onSuccess: () => qc.invalidateQueries({ queryKey: ['accounts'] }),
+})
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function fmt(amount: string | number, currency = 'EUR'): string {
+  try { return new Intl.NumberFormat(undefined, { style: 'currency', currency, minimumFractionDigits: 2 }).format(Number(amount)) }
+  catch { return `${currency} ${Number(amount).toFixed(2)}` }
+}
+function fmtDate(iso: string): string {
+  return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(iso + 'T00:00:00'))
+}
+
+const inputClass = 'rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-gray-900 dark:text-gray-100'
+const btnSecondary = 'p-1.5 rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors'
+const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors'
 </script>
 
 <template>
-  <div class="px-6 py-8 max-w-5xl mx-auto space-y-6">
-    <div class="flex items-center gap-3">
-      <Wallet class="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
-      <h1 class="text-2xl font-bold tracking-tight">Finance</h1>
-    </div>
-
-    <div class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm">
-      <div class="px-5 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
-        <p class="font-semibold text-sm">Transactions</p>
-        <button
-          class="text-xs font-medium text-indigo-600 dark:text-indigo-400
-                 bg-indigo-50 dark:bg-indigo-900/30 px-3 py-1.5 rounded-lg
-                 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition-colors"
-          disabled
-        >
-          + Add Transaction
+  <div class="flex flex-col h-full">
+    <!-- ── Page header + Tab bar ─────────────────────────────────────────── -->
+    <div class="px-4 sm:px-6 pt-6 pb-0 bg-white dark:bg-gray-900 border-b border-gray-100 dark:border-gray-800">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-3">
+          <Wallet class="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
+          <h1 class="text-2xl font-bold tracking-tight">Finance</h1>
+        </div>
+        <button @click="txModal = { open: true, item: null }"
+          class="flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors">
+          <Plus class="w-4 h-4" />
+          <span class="hidden sm:inline">Add Transaction</span>
+          <span class="sm:hidden">Add</span>
         </button>
       </div>
-      <div class="px-5 py-10 text-center text-sm text-gray-400 dark:text-gray-500">
-        Full transaction management coming in Phase 10.
-      </div>
+      <nav class="flex gap-1 -mb-px">
+        <button v-for="tab in tabs" :key="tab.id" @click="activeTab = tab.id"
+          class="flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors"
+          :class="activeTab === tab.id
+            ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400 dark:border-indigo-400'
+            : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'">
+          <component :is="tab.icon" class="w-4 h-4 shrink-0" />
+          {{ tab.label }}
+        </button>
+      </nav>
+    </div>
+
+    <!-- ── Tab content ────────────────────────────────────────────────────── -->
+    <div class="flex-1 overflow-y-auto px-4 sm:px-6 py-6 space-y-4">
+
+      <!-- ═══ TRANSACTIONS ══════════════════════════════════════════════════ -->
+      <template v-if="activeTab === 'transactions'">
+        <!-- Filter bar -->
+        <div class="flex flex-wrap gap-2 items-center">
+          <div class="relative">
+            <Search class="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
+            <input v-model="txSearch" @input="txPage = 0" placeholder="Search notes…"
+              :class="inputClass" class="pl-8 w-44" />
+          </div>
+          <select v-model="txType" @change="txPage = 0" :class="inputClass">
+            <option value="">All types</option>
+            <option value="income">Income</option>
+            <option value="expense">Expense</option>
+          </select>
+          <select v-model="txAccount" @change="txPage = 0" :class="inputClass">
+            <option value="">All accounts</option>
+            <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
+          </select>
+          <input v-model="txDateFrom" type="date" @change="txPage = 0" :class="inputClass" />
+          <span class="text-gray-400 text-xs">to</span>
+          <input v-model="txDateTo" type="date" @change="txPage = 0" :class="inputClass" />
+          <button @click="resetFilters" class="text-xs text-indigo-600 dark:text-indigo-400 hover:underline">Reset</button>
+        </div>
+
+        <!-- Table -->
+        <div class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden">
+          <div v-if="!txData || txData.items.length === 0" class="px-5 py-12 text-center">
+            <p class="text-sm text-gray-400 dark:text-gray-500">No transactions found.</p>
+            <button @click="txModal = { open: true, item: null }" class="mt-3 text-xs text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 mx-auto">
+              <Plus class="w-3.5 h-3.5" /> Add your first transaction
+            </button>
+          </div>
+          <table v-else class="w-full text-sm">
+            <thead>
+              <tr class="text-[11px] uppercase tracking-wider text-gray-400 dark:text-gray-500 border-b border-gray-50 dark:border-gray-800">
+                <th class="px-4 py-2.5 text-left font-medium">Date</th>
+                <th class="px-4 py-2.5 text-left font-medium">Notes / Payee</th>
+                <th class="px-4 py-2.5 text-left font-medium hidden md:table-cell">Account</th>
+                <th class="px-4 py-2.5 text-left font-medium hidden lg:table-cell">Category</th>
+                <th class="px-4 py-2.5 text-right font-medium">Amount</th>
+                <th class="px-4 py-2.5 w-16"></th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-50 dark:divide-gray-800">
+              <tr v-for="tx in txData.items" :key="tx.id" class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
+                <td class="px-4 py-3 text-gray-500 dark:text-gray-400 whitespace-nowrap tabular-nums">{{ fmtDate(tx.date) }}</td>
+                <td class="px-4 py-3 max-w-[160px]">
+                  <p class="truncate text-gray-700 dark:text-gray-300">{{ tx.notes ?? '—' }}</p>
+                </td>
+                <td class="px-4 py-3 text-gray-500 dark:text-gray-400 hidden md:table-cell">
+                  {{ accounts?.find(a => a.id === tx.account_id)?.name ?? '—' }}
+                </td>
+                <td class="px-4 py-3 text-gray-500 dark:text-gray-400 hidden lg:table-cell truncate max-w-[120px]">
+                  {{ categories?.find(c => c.id === tx.category_id)?.name ?? envelopes?.find(e => e.id === tx.envelope_id)?.name ?? '—' }}
+                </td>
+                <td class="px-4 py-3 text-right tabular-nums font-semibold whitespace-nowrap">
+                  <span :class="tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'">
+                    {{ tx.type === 'income' ? '+' : '−' }}{{ fmt(tx.amount, tx.currency) }}
+                  </span>
+                </td>
+                <td class="px-4 py-3">
+                  <div class="flex gap-0.5 justify-end">
+                    <button :class="btnSecondary" @click="txModal = { open: true, item: tx }"><Pencil class="w-3.5 h-3.5" /></button>
+                    <button :class="btnDanger" @click="openConfirm('Delete this transaction?', () => delTx.mutate(tx.id))"><Trash2 class="w-3.5 h-3.5" /></button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <!-- Pagination -->
+          <div v-if="txData && txData.total > PAGE_SIZE"
+            class="px-4 py-3 border-t border-gray-50 dark:border-gray-800 flex items-center justify-between">
+            <p class="text-xs text-gray-400 dark:text-gray-500">
+              {{ txPage * PAGE_SIZE + 1 }}–{{ Math.min((txPage + 1) * PAGE_SIZE, txData.total) }} of {{ txData.total }}
+            </p>
+            <div class="flex gap-1">
+              <button :disabled="txPage === 0" @click="txPage--"
+                class="p-1.5 rounded-lg text-gray-500 disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
+                <ChevronLeft class="w-4 h-4" />
+              </button>
+              <button :disabled="txPage + 1 >= totalPages" @click="txPage++"
+                class="p-1.5 rounded-lg text-gray-500 disabled:opacity-30 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
+                <ChevronRight class="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <!-- ═══ ACCOUNTS ══════════════════════════════════════════════════════ -->
+      <template v-if="activeTab === 'accounts'">
+        <div class="flex justify-end">
+          <button @click="accModal = { open: true, item: null }"
+            class="flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors">
+            <Plus class="w-4 h-4" /> New Account
+          </button>
+        </div>
+        <div class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden">
+          <div v-if="!accounts || accounts.length === 0" class="px-5 py-12 text-center text-sm text-gray-400 dark:text-gray-500">No accounts yet.</div>
+          <table v-else class="w-full text-sm">
+            <thead>
+              <tr class="text-[11px] uppercase tracking-wider text-gray-400 dark:text-gray-500 border-b border-gray-50 dark:border-gray-800">
+                <th class="px-5 py-2.5 text-left font-medium">Name</th>
+                <th class="px-5 py-2.5 text-left font-medium hidden sm:table-cell">Type</th>
+                <th class="px-5 py-2.5 text-left font-medium">Currency</th>
+                <th class="px-5 py-2.5 text-center font-medium">Status</th>
+                <th class="px-5 py-2.5 w-20"></th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-50 dark:divide-gray-800">
+              <tr v-for="acc in accounts" :key="acc.id" class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
+                :class="!acc.is_active ? 'opacity-50' : ''">
+                <td class="px-5 py-3 font-medium text-gray-700 dark:text-gray-300">{{ acc.name }}</td>
+                <td class="px-5 py-3 text-gray-500 dark:text-gray-400 capitalize hidden sm:table-cell">{{ acc.account_type }}</td>
+                <td class="px-5 py-3 font-mono text-gray-500 dark:text-gray-400">{{ acc.currency }}</td>
+                <td class="px-5 py-3 text-center">
+                  <button @click="toggleAcc.mutate({ id: acc.id, active: !acc.is_active })" :class="btnSecondary">
+                    <component :is="acc.is_active ? ToggleRight : ToggleLeft"
+                      :class="['w-5 h-5', acc.is_active ? 'text-emerald-500' : 'text-gray-400']" />
+                  </button>
+                </td>
+                <td class="px-5 py-3">
+                  <div class="flex gap-0.5 justify-end">
+                    <button :class="btnSecondary" @click="accModal = { open: true, item: acc }"><Pencil class="w-3.5 h-3.5" /></button>
+                    <button :class="btnDanger" @click="openConfirm('Delete this account? This only works if it has no transactions.', () => delAcc.mutate(acc.id))"><Trash2 class="w-3.5 h-3.5" /></button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
+
+      <!-- ═══ CATEGORIES & ENVELOPES ════════════════════════════════════════ -->
+      <template v-if="activeTab === 'categories'">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+
+          <!-- Categories -->
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-semibold text-gray-700 dark:text-gray-300">Categories</h2>
+              <button @click="catModal = { open: true, item: null }"
+                class="flex items-center gap-1 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline">
+                <Plus class="w-3.5 h-3.5" /> New
+              </button>
+            </div>
+            <div class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden">
+              <div v-if="!categories || categories.length === 0" class="px-5 py-8 text-center text-sm text-gray-400 dark:text-gray-500">No categories yet.</div>
+              <ul v-else class="divide-y divide-gray-50 dark:divide-gray-800">
+                <li v-for="cat in categories" :key="cat.id" class="px-4 py-3 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-gray-800/50">
+                  <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full" :class="cat.type === 'income' ? 'bg-emerald-500' : 'bg-red-400'" />
+                    <span class="text-sm text-gray-700 dark:text-gray-300">{{ cat.name }}</span>
+                  </div>
+                  <div class="flex gap-0.5">
+                    <button :class="btnSecondary" @click="catModal = { open: true, item: cat }"><Pencil class="w-3.5 h-3.5" /></button>
+                    <button :class="btnDanger" @click="openConfirm(`Delete category '${cat.name}'?`, () => delCat.mutate(cat.id))"><Trash2 class="w-3.5 h-3.5" /></button>
+                  </div>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- Envelopes -->
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-semibold text-gray-700 dark:text-gray-300">Envelopes</h2>
+              <button @click="envModal = { open: true, item: null }"
+                class="flex items-center gap-1 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline">
+                <Plus class="w-3.5 h-3.5" /> New
+              </button>
+            </div>
+            <div class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden">
+              <div v-if="!envelopes || envelopes.length === 0" class="px-5 py-8 text-center text-sm text-gray-400 dark:text-gray-500">No envelopes yet.</div>
+              <ul v-else class="divide-y divide-gray-50 dark:divide-gray-800">
+                <li v-for="env in envelopes" :key="env.id" class="px-4 py-3 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-gray-800/50">
+                  <span class="text-sm text-gray-700 dark:text-gray-300">{{ env.name }}</span>
+                  <div class="flex gap-0.5">
+                    <button :class="btnSecondary" @click="envModal = { open: true, item: env }"><Pencil class="w-3.5 h-3.5" /></button>
+                    <button :class="btnDanger" @click="openConfirm(`Delete envelope '${env.name}'?`, () => delEnv.mutate(env.id))"><Trash2 class="w-3.5 h-3.5" /></button>
+                  </div>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <!-- ═══ RECURRING ═════════════════════════════════════════════════════ -->
+      <template v-if="activeTab === 'recurrences'">
+        <div class="flex justify-end">
+          <button @click="recModal = { open: true, item: null }"
+            class="flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors">
+            <Plus class="w-4 h-4" /> New Recurrence
+          </button>
+        </div>
+        <div class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden">
+          <div v-if="!recurrences || recurrences.length === 0" class="px-5 py-12 text-center text-sm text-gray-400 dark:text-gray-500">No recurring items yet.</div>
+          <table v-else class="w-full text-sm">
+            <thead>
+              <tr class="text-[11px] uppercase tracking-wider text-gray-400 dark:text-gray-500 border-b border-gray-50 dark:border-gray-800">
+                <th class="px-5 py-2.5 text-left font-medium">Frequency</th>
+                <th class="px-5 py-2.5 text-left font-medium">Next due</th>
+                <th class="px-5 py-2.5 text-left font-medium hidden sm:table-cell">End date</th>
+                <th class="px-5 py-2.5 w-16"></th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-50 dark:divide-gray-800">
+              <tr v-for="rec in recurrences" :key="rec.id" class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
+                <td class="px-5 py-3 capitalize text-gray-700 dark:text-gray-300">{{ rec.frequency }}</td>
+                <td class="px-5 py-3 tabular-nums text-gray-500 dark:text-gray-400">{{ rec.next_due_date }}</td>
+                <td class="px-5 py-3 text-gray-400 dark:text-gray-500 hidden sm:table-cell">{{ rec.end_date ?? '—' }}</td>
+                <td class="px-5 py-3">
+                  <div class="flex gap-0.5 justify-end">
+                    <button :class="btnSecondary" @click="recModal = { open: true, item: rec }"><Pencil class="w-3.5 h-3.5" /></button>
+                    <button :class="btnDanger" @click="openConfirm('Delete this recurrence?', () => delRec.mutate(rec.id))"><Trash2 class="w-3.5 h-3.5" /></button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
+
     </div>
   </div>
+
+  <!-- ── Modals ──────────────────────────────────────────────────────────────── -->
+  <TransactionFormModal
+    :open="txModal.open" :item="txModal.item"
+    :accounts="accounts ?? []" :categories="categories ?? []"
+    :envelopes="envelopes ?? []" :payees="payees ?? []" :recurrences="recurrences ?? []"
+    @close="txModal.open = false" @success="qc.invalidateQueries({ queryKey: ['transactions'] })" />
+
+  <AccountFormModal   :open="accModal.open" :item="accModal.item" @close="accModal.open = false" @success="qc.invalidateQueries({ queryKey: ['accounts'] })" />
+  <CategoryFormModal  :open="catModal.open" :item="catModal.item" @close="catModal.open = false" @success="qc.invalidateQueries({ queryKey: ['categories'] })" />
+  <EnvelopeFormModal  :open="envModal.open" :item="envModal.item" @close="envModal.open = false" @success="qc.invalidateQueries({ queryKey: ['envelopes'] })" />
+  <RecurrenceFormModal :open="recModal.open" :item="recModal.item" @close="recModal.open = false" @success="qc.invalidateQueries({ queryKey: ['recurrences'] })" />
+
+  <ConfirmDialog :open="confirm.open" :message="confirm.message"
+    @confirm="runConfirm" @cancel="confirm.open = false" />
 </template>
