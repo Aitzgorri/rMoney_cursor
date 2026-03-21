@@ -404,13 +404,22 @@ This phase is about learning the toolchain, not building features.
 
 **Status:** ⬜ Not started
 
-**Goal**: The frontend ships as a native installable app on all target platforms.
+**Goal**: The frontend ships as a native installable app on all target platforms, with in-app update notifications.
 
 1. Configure `src-tauri/tauri.conf.json` for all platforms (icons, permissions, app name, version)
 2. Configure WiX uninstaller for Windows — include cleanup of `%APPDATA%\rMoney\`
 3. Build and test on Windows (`.exe` / `.msi`)
 4. Build and test on Android (`.apk`)
 5. Verify: install, run, and uninstall leaves nothing behind
+6. Set the real GitHub Releases API URL in `src/composables/useUpdateCheck.ts` once the repository is published
+
+**Update mechanism (already implemented):**
+
+The app uses an in-app notification approach — no code signing, no auto-install, works on all platforms:
+- `src/composables/useUpdateCheck.ts` — fetches `https://api.github.com/repos/…/releases/latest`, compares semver with the current version, returns `{ available, latestVersion, releaseUrl }`; errors are silently ignored
+- `src/stores/app.ts` — `checkUpdate(currentVersion)` (called once per session after the first successful health ping), `dismissUpdate()`; state: `updateAvailable`, `latestVersion`, `releaseUrl`, `updateDismissed`
+- `src/layouts/AppLayout.vue` — dismissible amber banner below the offline banner: shows "rMoney v{x} is available — Download"; clicking Download opens the GitHub release in the system browser (via `tauri-plugin-opener` in Tauri, `window.open` in browser dev mode)
+- `tauri-plugin-opener` — registered in `Cargo.toml`, `lib.rs`, `capabilities/default.json`, and `package.json`; enables opening external URLs in the system browser from within the Tauri webview
 
 ---
 

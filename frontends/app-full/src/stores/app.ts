@@ -3,11 +3,15 @@
  *
  * Tracks wizard completion so the router guard only needs one fetch
  * on startup rather than hitting the backend on every navigation.
+ *
+ * Also tracks in-app update notification state (checked once per session).
  */
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import { checkForUpdate } from '@/composables/useUpdateCheck'
 
 export const useAppStore = defineStore('app', () => {
+  // ── Wizard ─────────────────────────────────────────────────────────────────
   /**
    * null  = not yet checked (backend may be offline)
    * false = wizard incomplete → redirect to /wizard
@@ -34,5 +38,32 @@ export const useAppStore = defineStore('app', () => {
     wizardCompleted.value = true
   }
 
-  return { wizardCompleted, fetchWizardStatus, markCompleted }
+  // ── Update notification ────────────────────────────────────────────────────
+  const updateAvailable = ref(false)
+  const latestVersion   = ref('')
+  const releaseUrl      = ref('')
+  const updateDismissed = ref(false)
+  /** Prevents running the check more than once per session. */
+  const updateChecked   = ref(false)
+
+  async function checkUpdate(currentVersion: string): Promise<void> {
+    if (updateChecked.value) return
+    updateChecked.value = true
+    const info = await checkForUpdate(currentVersion)
+    if (info.available) {
+      updateAvailable.value = true
+      latestVersion.value   = info.latestVersion
+      releaseUrl.value      = info.releaseUrl
+    }
+  }
+
+  function dismissUpdate(): void {
+    updateDismissed.value = true
+  }
+
+  return {
+    wizardCompleted, fetchWizardStatus, markCompleted,
+    updateAvailable, latestVersion, releaseUrl, updateDismissed,
+    checkUpdate, dismissUpdate,
+  }
 })
