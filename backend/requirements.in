@@ -9,6 +9,9 @@ structlog
 platformdirs
 tomli-w
 
+ofxparse
+python-multipart
+
 # Testing
 pytest
 httpx

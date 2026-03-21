@@ -216,7 +216,7 @@ This phase is about learning the toolchain, not building features.
 
 ## Phase 4 — Import / Export
 
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 **Goal**: Users can move personal finance data in and out of rMoney.
 
