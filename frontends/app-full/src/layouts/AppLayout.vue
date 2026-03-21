@@ -6,13 +6,17 @@ import {
   PiggyBank,
   Settings,
   WifiOff,
+  Download,
+  X,
 } from 'lucide-vue-next'
 import { useSettingsStore } from '@/stores/settings'
-import { computed } from 'vue'
+import { useAppStore } from '@/stores/app'
+import { computed, watch } from 'vue'
 import { RouterView, RouterLink, useRoute } from 'vue-router'
 
-const store = useSettingsStore()
-const route = useRoute()
+const store    = useSettingsStore()
+const appStore = useAppStore()
+const route    = useRoute()
 
 // ---------------------------------------------------------------------------
 // Health check — polls every 15 s; shows offline banner on failure
@@ -27,6 +31,35 @@ const { isError: backendOffline, data: healthData } = useQuery({
   refetchInterval: 15_000,
   retry: 1,
 })
+
+// ---------------------------------------------------------------------------
+// Update check — runs once per session after the first successful health ping
+// ---------------------------------------------------------------------------
+watch(healthData, (data) => {
+  if (data?.version) {
+    appStore.checkUpdate(data.version)
+  }
+}, { once: true })
+
+// Open the release URL in the system browser.
+// In Tauri, uses the opener plugin; in a plain browser uses window.open.
+async function openReleaseUrl(): Promise<void> {
+  const url = appStore.releaseUrl
+  if (!url) return
+  try {
+    // tauri-plugin-opener is only available inside the packaged Tauri app.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    if ((window as any).__TAURI_INTERNALS__) {
+      const { openUrl } = await import('@tauri-apps/plugin-opener')
+      await openUrl(url)
+    } else {
+      window.open(url, '_blank', 'noopener,noreferrer')
+    }
+  } catch {
+    // Fallback if the import fails (e.g. plugin not registered in dev mode).
+    window.open(url, '_blank', 'noopener,noreferrer')
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Navigation items
@@ -110,6 +143,37 @@ function isActive(name: string) {
             <code class="font-mono font-bold">{{ store.backendUrl }}</code>.
             Make sure <strong>rMoney-backend</strong> is running.
           </span>
+        </div>
+      </Transition>
+
+      <!-- Update available banner -->
+      <Transition
+        enter-active-class="transition-all duration-200"
+        enter-from-class="-translate-y-full opacity-0"
+        leave-active-class="transition-all duration-200"
+        leave-to-class="-translate-y-full opacity-0"
+      >
+        <div
+          v-if="appStore.updateAvailable && !appStore.updateDismissed"
+          class="flex items-center gap-3 px-4 py-2.5 bg-amber-500 text-white text-sm font-medium shrink-0"
+        >
+          <Download class="w-4 h-4 shrink-0" />
+          <span class="flex-1">
+            rMoney v{{ appStore.latestVersion }} is available.
+            <button
+              @click="openReleaseUrl"
+              class="underline underline-offset-2 hover:no-underline font-semibold ml-1"
+            >
+              Download
+            </button>
+          </span>
+          <button
+            @click="appStore.dismissUpdate()"
+            class="p-0.5 rounded hover:bg-amber-400 transition-colors"
+            aria-label="Dismiss update notification"
+          >
+            <X class="w-4 h-4" />
+          </button>
         </div>
       </Transition>
 
