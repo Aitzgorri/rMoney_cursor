@@ -1,0 +1,222 @@
+"""
+Dashboard summary endpoint.
+
+GET /dashboard/
+
+Returns a single response containing all data needed to render the
+dashboard: account balances, recent transactions (with joined names),
+current-month envelope budget status, and upcoming recurrences.
+"""
+
+import datetime
+from decimal import Decimal
+
+import structlog
+from fastapi import APIRouter, Depends
+from sqlalchemy import case, func
+from sqlalchemy.orm import Session
+
+from database import get_db
+from models.finance import (
+    Account,
+    Envelope,
+    Plan,
+    Recurrence,
+    Transaction,
+    TransactionType,
+)
+from schemas.dashboard import (
+    AccountBalanceOut,
+    DashboardOut,
+    EnvelopeBudgetOut,
+    RecentTransactionOut,
+    UpcomingRecurrenceOut,
+)
+
+log = structlog.get_logger()
+router = APIRouter(prefix="/dashboard", tags=["dashboard"])
+
+
+@router.get("/", response_model=DashboardOut)
+def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
+    today = datetime.date.today()
+    month_start = today.replace(day=1)
+    # Last day of the current month
+    if today.month == 12:
+        month_end = today.replace(month=12, day=31)
+    else:
+        month_end = today.replace(month=today.month + 1, day=1) - datetime.timedelta(days=1)
+
+    # ── Account balances ─────────────────────────────────────────────────────
+    balance_rows = (
+        db.query(
+            Account.id,
+            Account.name,
+            Account.currency,
+            Account.account_type,
+            func.coalesce(
+                func.sum(
+                    case(
+                        (Transaction.type == TransactionType.income, Transaction.amount),
+                        else_=0,
+                    )
+                ),
+                0,
+            ).label("income"),
+            func.coalesce(
+                func.sum(
+                    case(
+                        (Transaction.type == TransactionType.expense, Transaction.amount),
+                        else_=0,
+                    )
+                ),
+                0,
+            ).label("expense"),
+        )
+        .outerjoin(Transaction, Transaction.account_id == Account.id)
+        .filter(Account.is_active.is_(True))
+        .group_by(Account.id)
+        .order_by(Account.name)
+        .all()
+    )
+
+    accounts = [
+        AccountBalanceOut(
+            id=row.id,
+            name=row.name,
+            currency=row.currency,
+            account_type=row.account_type,
+            balance=Decimal(str(row.income)) - Decimal(str(row.expense)),
+        )
+        for row in balance_rows
+    ]
+
+    # ── Recent transactions (last 10, newest first) ───────────────────────────
+    recent_txs = (
+        db.query(Transaction)
+        .order_by(Transaction.date.desc(), Transaction.id.desc())
+        .limit(10)
+        .all()
+    )
+    recent_transactions = [
+        RecentTransactionOut(
+            id=tx.id,
+            date=tx.date,
+            amount=tx.amount,
+            currency=tx.currency,
+            type=tx.type.value,
+            notes=tx.notes,
+            account_name=tx.account.name,
+            category_name=tx.category.name if tx.category else None,
+            envelope_name=tx.envelope.name if tx.envelope else None,
+            payee_name=tx.payee.name if tx.payee else None,
+        )
+        for tx in recent_txs
+    ]
+
+    # ── Envelope budgets (current month) ─────────────────────────────────────
+    # Planned: sum of plan amounts whose date range covers this month.
+    plan_rows = (
+        db.query(
+            Plan.envelope_id,
+            func.sum(Plan.amount).label("planned"),
+        )
+        .filter(
+            Plan.envelope_id.isnot(None),
+            Plan.start_date <= month_end,
+            (Plan.end_date.is_(None)) | (Plan.end_date >= month_start),
+        )
+        .group_by(Plan.envelope_id)
+        .all()
+    )
+    planned_by_envelope: dict[int, Decimal] = {
+        row.envelope_id: Decimal(str(row.planned)) for row in plan_rows
+    }
+
+    # Actual: sum of expense transactions with an envelope tag this month.
+    spend_rows = (
+        db.query(
+            Transaction.envelope_id,
+            func.sum(Transaction.amount).label("spent"),
+        )
+        .filter(
+            Transaction.type == TransactionType.expense,
+            Transaction.envelope_id.isnot(None),
+            Transaction.date >= month_start,
+            Transaction.date <= month_end,
+        )
+        .group_by(Transaction.envelope_id)
+        .all()
+    )
+    spent_by_envelope: dict[int, Decimal] = {
+        row.envelope_id: Decimal(str(row.spent)) for row in spend_rows
+    }
+
+    envelope_ids = sorted(set(planned_by_envelope) | set(spent_by_envelope))
+    envelope_budgets: list[EnvelopeBudgetOut] = []
+    for env_id in envelope_ids:
+        envelope = db.get(Envelope, env_id)
+        if envelope is None:
+            continue
+        planned = planned_by_envelope.get(env_id, Decimal(0))
+        spent = spent_by_envelope.get(env_id, Decimal(0))
+        percent = float(spent / planned * 100) if planned > 0 else 0.0
+        envelope_budgets.append(
+            EnvelopeBudgetOut(
+                envelope_id=env_id,
+                envelope_name=envelope.name,
+                planned=planned,
+                spent=spent,
+                percent_used=round(percent, 1),
+            )
+        )
+
+    # ── Upcoming recurrences (due within 14 days) ─────────────────────────────
+    horizon = today + datetime.timedelta(days=14)
+    upcoming_rows = (
+        db.query(Recurrence)
+        .filter(
+            Recurrence.next_due_date <= horizon,
+            (Recurrence.end_date.is_(None)) | (Recurrence.end_date >= today),
+        )
+        .order_by(Recurrence.next_due_date)
+        .limit(10)
+        .all()
+    )
+
+    upcoming_recurrences: list[UpcomingRecurrenceOut] = []
+    for rec in upcoming_rows:
+        last_tx = (
+            db.query(Transaction)
+            .filter(Transaction.recurrence_id == rec.id)
+            .order_by(Transaction.date.desc())
+            .first()
+        )
+        upcoming_recurrences.append(
+            UpcomingRecurrenceOut(
+                id=rec.id,
+                frequency=rec.frequency.value,
+                next_due_date=rec.next_due_date,
+                days_until_due=(rec.next_due_date - today).days,
+                last_amount=last_tx.amount if last_tx else None,
+                last_currency=last_tx.currency if last_tx else None,
+                last_notes=last_tx.notes if last_tx else None,
+                account_name=last_tx.account.name if last_tx else None,
+            )
+        )
+
+    log.debug(
+        "dashboard_fetched",
+        accounts=len(accounts),
+        recent_txs=len(recent_transactions),
+        budgets=len(envelope_budgets),
+        upcoming=len(upcoming_recurrences),
+    )
+    return DashboardOut(
+        as_of=today,
+        month=today.strftime("%Y-%m"),
+        accounts=accounts,
+        recent_transactions=recent_transactions,
+        envelope_budgets=envelope_budgets,
+        upcoming_recurrences=upcoming_recurrences,
+    )

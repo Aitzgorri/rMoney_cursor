@@ -1,38 +1,384 @@
 <script setup lang="ts">
-import { LayoutDashboard } from 'lucide-vue-next'
+import { ref, computed } from 'vue'
+import { useQuery } from '@tanstack/vue-query'
+import {
+  LayoutDashboard,
+  Plus,
+  TrendingUp,
+  TrendingDown,
+  CalendarClock,
+  PiggyBank,
+  ArrowRight,
+  Loader2,
+} from 'lucide-vue-next'
+import { useSettingsStore } from '@/stores/settings'
+import { apiGet, type DashboardData } from '@/api/client'
+import QuickAddModal from '@/components/QuickAddModal.vue'
+
+const store = useSettingsStore()
+const showQuickAdd = ref(false)
+
+// ── Dashboard data ────────────────────────────────────────────────────────────
+const { data, isLoading, isError, refetch } = useQuery<DashboardData>({
+  queryKey: computed(() => ['dashboard', store.backendUrl]),
+  queryFn: () => apiGet<DashboardData>('/dashboard/'),
+  refetchInterval: 30_000,
+  retry: 1,
+})
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function fmt(amount: string | number, currency = 'EUR'): string {
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: 'currency',
+      currency,
+      minimumFractionDigits: 2,
+    }).format(Number(amount))
+  } catch {
+    return `${currency} ${Number(amount).toFixed(2)}`
+  }
+}
+
+function fmtDate(iso: string): string {
+  return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(iso + 'T00:00:00'))
+}
+
+function monthLabel(ym: string): string {
+  const [y, m] = ym.split('-').map(Number)
+  return new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(new Date(y, m - 1))
+}
+
+const progressColor = (pct: number) => {
+  if (pct >= 100) return 'bg-red-500'
+  if (pct >= 80)  return 'bg-amber-500'
+  return 'bg-emerald-500'
+}
+
+const progressBg = (pct: number) => {
+  if (pct >= 100) return 'bg-red-100 dark:bg-red-900/20'
+  if (pct >= 80)  return 'bg-amber-100 dark:bg-amber-900/20'
+  return 'bg-emerald-100 dark:bg-emerald-900/20'
+}
 </script>
 
 <template>
-  <div class="px-6 py-8 max-w-5xl mx-auto space-y-6">
-    <!-- Page header -->
-    <div class="flex items-center gap-3">
-      <LayoutDashboard class="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
-      <h1 class="text-2xl font-bold tracking-tight">Dashboard</h1>
-    </div>
+  <div class="px-4 sm:px-6 py-8 max-w-5xl mx-auto space-y-6">
 
-    <!-- Placeholder grid -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-      <div
-        v-for="card in ['Net Worth', 'This Month', 'Upcoming', 'Envelopes']"
-        :key="card"
-        class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800
-               p-5 flex flex-col gap-2 shadow-sm"
+    <!-- ── Header ───────────────────────────────────────────────────────────── -->
+    <div class="flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <LayoutDashboard class="w-6 h-6 text-indigo-600 dark:text-indigo-400 shrink-0" />
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight">Dashboard</h1>
+          <p v-if="data" class="text-xs text-gray-400 dark:text-gray-500">
+            {{ monthLabel(data.month) }}
+          </p>
+        </div>
+      </div>
+      <button
+        @click="showQuickAdd = true"
+        class="flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700
+               text-white text-sm font-semibold transition-colors shrink-0"
       >
-        <p class="text-xs font-medium uppercase tracking-widest text-gray-400 dark:text-gray-500">
-          {{ card }}
-        </p>
-        <div class="h-7 w-24 rounded bg-gray-100 dark:bg-gray-800 animate-pulse" />
-      </div>
+        <Plus class="w-4 h-4" />
+        <span class="hidden sm:inline">Add Transaction</span>
+        <span class="sm:hidden">Add</span>
+      </button>
     </div>
 
-    <!-- Recent transactions placeholder -->
-    <div class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm">
-      <div class="px-5 py-4 border-b border-gray-100 dark:border-gray-800">
-        <p class="font-semibold text-sm">Recent Transactions</p>
-      </div>
-      <div class="px-5 py-10 text-center text-sm text-gray-400 dark:text-gray-500">
-        Transaction list coming in Phase 10.
-      </div>
+    <!-- ── Loading ──────────────────────────────────────────────────────────── -->
+    <div v-if="isLoading" class="flex items-center justify-center py-20">
+      <Loader2 class="w-8 h-8 text-indigo-500 animate-spin" />
     </div>
+
+    <!-- ── Error ────────────────────────────────────────────────────────────── -->
+    <div
+      v-else-if="isError"
+      class="rounded-2xl bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-800
+             px-6 py-8 text-center space-y-3"
+    >
+      <p class="text-sm font-medium text-red-700 dark:text-red-400">Could not load dashboard data.</p>
+      <button
+        @click="refetch()"
+        class="text-xs text-red-600 dark:text-red-400 underline underline-offset-2"
+      >
+        Try again
+      </button>
+    </div>
+
+    <template v-else-if="data">
+
+      <!-- ── Account cards ─────────────────────────────────────────────────── -->
+      <section class="space-y-2">
+        <h2 class="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500">Accounts</h2>
+
+        <!-- No accounts empty state -->
+        <div
+          v-if="data.accounts.length === 0"
+          class="rounded-2xl bg-white dark:bg-gray-900 border border-dashed border-gray-200 dark:border-gray-700
+                 px-6 py-8 text-center space-y-2"
+        >
+          <p class="text-sm text-gray-500 dark:text-gray-400">No accounts yet.</p>
+          <p class="text-xs text-gray-400 dark:text-gray-500">
+            Add your first account from the Finance section.
+          </p>
+        </div>
+
+        <div v-else class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+          <div
+            v-for="acc in data.accounts"
+            :key="acc.id"
+            class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800
+                   shadow-sm px-5 py-4 space-y-2"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-sm font-semibold text-gray-700 dark:text-gray-300 truncate">{{ acc.name }}</p>
+              <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800
+                           text-gray-500 dark:text-gray-400 shrink-0">
+                {{ acc.account_type }}
+              </span>
+            </div>
+            <p
+              class="text-2xl font-black tabular-nums"
+              :class="Number(acc.balance) >= 0
+                ? 'text-gray-900 dark:text-gray-100'
+                : 'text-red-600 dark:text-red-400'"
+            >
+              {{ fmt(acc.balance, acc.currency) }}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Middle row: Budget + Upcoming ────────────────────────────────── -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+
+        <!-- Budget overview -->
+        <section
+          class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden"
+        >
+          <div class="px-5 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center gap-2">
+            <PiggyBank class="w-4 h-4 text-indigo-500 shrink-0" />
+            <p class="font-semibold text-sm">Budget — {{ monthLabel(data.month) }}</p>
+          </div>
+
+          <div v-if="data.envelope_budgets.length === 0" class="px-5 py-8 text-center">
+            <p class="text-sm text-gray-400 dark:text-gray-500">No budget plans for this month.</p>
+          </div>
+
+          <ul v-else class="divide-y divide-gray-50 dark:divide-gray-800">
+            <li
+              v-for="b in data.envelope_budgets"
+              :key="b.envelope_id"
+              class="px-5 py-3 space-y-1.5"
+            >
+              <div class="flex items-center justify-between text-sm">
+                <span class="font-medium text-gray-700 dark:text-gray-300 truncate">{{ b.envelope_name }}</span>
+                <span class="text-xs tabular-nums text-gray-500 dark:text-gray-400 ml-2 shrink-0">
+                  {{ fmt(b.spent) }} / {{ fmt(b.planned) }}
+                </span>
+              </div>
+              <div :class="['h-2 rounded-full overflow-hidden', progressBg(b.percent_used)]">
+                <div
+                  :class="['h-full rounded-full transition-all', progressColor(b.percent_used)]"
+                  :style="{ width: `${Math.min(b.percent_used, 100)}%` }"
+                />
+              </div>
+              <p class="text-[11px] text-right"
+                 :class="b.percent_used >= 100 ? 'text-red-500' : b.percent_used >= 80 ? 'text-amber-500' : 'text-gray-400 dark:text-gray-500'">
+                {{ b.percent_used.toFixed(0) }}% used
+              </p>
+            </li>
+          </ul>
+        </section>
+
+        <!-- Upcoming recurrences -->
+        <section
+          class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden"
+        >
+          <div class="px-5 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center gap-2">
+            <CalendarClock class="w-4 h-4 text-violet-500 shrink-0" />
+            <p class="font-semibold text-sm">Upcoming</p>
+          </div>
+
+          <div v-if="data.upcoming_recurrences.length === 0" class="px-5 py-8 text-center">
+            <p class="text-sm text-gray-400 dark:text-gray-500">Nothing due in the next 14 days.</p>
+          </div>
+
+          <ul v-else class="divide-y divide-gray-50 dark:divide-gray-800">
+            <li
+              v-for="rec in data.upcoming_recurrences"
+              :key="rec.id"
+              class="px-5 py-3 flex items-center justify-between gap-3"
+            >
+              <div class="min-w-0">
+                <p class="text-sm font-medium text-gray-700 dark:text-gray-300 truncate">
+                  {{ rec.last_notes ?? rec.frequency }}
+                </p>
+                <p class="text-xs text-gray-400 dark:text-gray-500 capitalize">
+                  {{ rec.frequency }} · {{ rec.account_name ?? '—' }}
+                </p>
+              </div>
+              <div class="text-right shrink-0">
+                <p v-if="rec.last_amount" class="text-sm font-semibold tabular-nums text-gray-900 dark:text-gray-100">
+                  {{ fmt(rec.last_amount, rec.last_currency ?? 'EUR') }}
+                </p>
+                <p
+                  class="text-xs font-medium"
+                  :class="rec.days_until_due === 0
+                    ? 'text-red-500'
+                    : rec.days_until_due <= 3
+                      ? 'text-amber-500'
+                      : 'text-gray-400 dark:text-gray-500'"
+                >
+                  {{ rec.days_until_due === 0 ? 'Today' : `in ${rec.days_until_due}d` }}
+                </p>
+              </div>
+            </li>
+          </ul>
+        </section>
+      </div>
+
+      <!-- ── Recent transactions ───────────────────────────────────────────── -->
+      <section
+        class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden"
+      >
+        <div class="px-5 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
+          <p class="font-semibold text-sm">Recent Transactions</p>
+          <span class="text-xs text-gray-400 dark:text-gray-500">Last 10</span>
+        </div>
+
+        <!-- Empty state -->
+        <div v-if="data.recent_transactions.length === 0" class="px-5 py-10 text-center space-y-3">
+          <p class="text-sm text-gray-400 dark:text-gray-500">No transactions yet.</p>
+          <button
+            @click="showQuickAdd = true"
+            class="inline-flex items-center gap-1.5 text-xs text-indigo-600 dark:text-indigo-400 font-medium"
+          >
+            <Plus class="w-3.5 h-3.5" />
+            Add your first transaction
+            <ArrowRight class="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <!-- Table (md+) / Cards (mobile) -->
+        <div v-else>
+          <!-- Desktop table -->
+          <table class="hidden md:table w-full text-sm">
+            <thead>
+              <tr class="text-[11px] uppercase tracking-wider text-gray-400 dark:text-gray-500">
+                <th class="px-5 py-2.5 text-left font-medium">Date</th>
+                <th class="px-5 py-2.5 text-left font-medium">Notes</th>
+                <th class="px-5 py-2.5 text-left font-medium">Account</th>
+                <th class="px-5 py-2.5 text-left font-medium">Category</th>
+                <th class="px-5 py-2.5 text-right font-medium">Amount</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-50 dark:divide-gray-800">
+              <tr
+                v-for="tx in data.recent_transactions"
+                :key="tx.id"
+                class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
+              >
+                <td class="px-5 py-3 text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">
+                  {{ fmtDate(tx.date) }}
+                </td>
+                <td class="px-5 py-3 text-gray-700 dark:text-gray-300 max-w-[200px] truncate">
+                  {{ tx.notes ?? '—' }}
+                </td>
+                <td class="px-5 py-3 text-gray-500 dark:text-gray-400 truncate">
+                  {{ tx.account_name }}
+                </td>
+                <td class="px-5 py-3 text-gray-500 dark:text-gray-400 truncate">
+                  {{ tx.category_name ?? tx.envelope_name ?? '—' }}
+                </td>
+                <td class="px-5 py-3 text-right tabular-nums font-semibold whitespace-nowrap">
+                  <span :class="tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'">
+                    {{ tx.type === 'income' ? '+' : '−' }}{{ fmt(tx.amount, tx.currency) }}
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <!-- Mobile cards -->
+          <ul class="md:hidden divide-y divide-gray-50 dark:divide-gray-800">
+            <li
+              v-for="tx in data.recent_transactions"
+              :key="tx.id"
+              class="px-5 py-3 flex items-center justify-between gap-3"
+            >
+              <div class="min-w-0">
+                <p class="text-sm font-medium text-gray-700 dark:text-gray-300 truncate">
+                  {{ tx.notes ?? tx.category_name ?? tx.account_name }}
+                </p>
+                <p class="text-xs text-gray-400 dark:text-gray-500">
+                  {{ fmtDate(tx.date) }} · {{ tx.account_name }}
+                </p>
+              </div>
+              <span
+                class="text-sm font-bold tabular-nums shrink-0"
+                :class="tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'"
+              >
+                {{ tx.type === 'income' ? '+' : '−' }}{{ fmt(tx.amount, tx.currency) }}
+              </span>
+            </li>
+          </ul>
+        </div>
+
+      </section>
+
+      <!-- ── Income / expense summary row ─────────────────────────────────── -->
+      <section class="grid grid-cols-2 gap-3">
+        <div
+          class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800
+                 shadow-sm px-5 py-4 flex items-center gap-4"
+        >
+          <div class="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center shrink-0">
+            <TrendingUp class="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+          </div>
+          <div>
+            <p class="text-[11px] uppercase tracking-wider text-gray-400 dark:text-gray-500">This month income</p>
+            <p class="text-lg font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+              {{
+                fmt(
+                  data.recent_transactions
+                    .filter(t => t.type === 'income')
+                    .reduce((s, t) => s + Number(t.amount), 0)
+                )
+              }}
+            </p>
+          </div>
+        </div>
+        <div
+          class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800
+                 shadow-sm px-5 py-4 flex items-center gap-4"
+        >
+          <div class="w-9 h-9 rounded-xl bg-red-50 dark:bg-red-900/30 flex items-center justify-center shrink-0">
+            <TrendingDown class="w-5 h-5 text-red-500" />
+          </div>
+          <div>
+            <p class="text-[11px] uppercase tracking-wider text-gray-400 dark:text-gray-500">This month expenses</p>
+            <p class="text-lg font-bold text-red-500 tabular-nums">
+              {{
+                fmt(
+                  data.recent_transactions
+                    .filter(t => t.type === 'expense')
+                    .reduce((s, t) => s + Number(t.amount), 0)
+                )
+              }}
+            </p>
+          </div>
+        </div>
+      </section>
+
+    </template>
   </div>
+
+  <!-- ── Quick-add modal ─────────────────────────────────────────────────────── -->
+  <QuickAddModal
+    :open="showQuickAdd"
+    :accounts="data?.accounts ?? []"
+    @close="showQuickAdd = false"
+  />
 </template>

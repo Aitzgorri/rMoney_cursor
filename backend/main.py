@@ -21,6 +21,7 @@ from routers import (
     auth,
     backup,
     categories,
+    dashboard,
     envelopes,
     export_,
     import_,
@@ -202,6 +203,7 @@ app.add_middleware(
 
 app.include_router(wizard.router)
 app.include_router(auth.router)
+app.include_router(dashboard.router)
 app.include_router(accounts.router)
 app.include_router(payees.router)
 app.include_router(categories.router)
