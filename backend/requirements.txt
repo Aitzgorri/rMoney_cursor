@@ -6,6 +6,8 @@
 #
 alembic==1.18.4
     # via -r requirements.in
+altgraph==0.17.5
+    # via pyinstaller
 annotated-doc==0.0.4
     # via fastapi
 annotated-types==0.7.0
@@ -67,7 +69,12 @@ markupsafe==3.0.3
 ofxparse==0.21
     # via -r requirements.in
 packaging==26.0
-    # via pytest
+    # via
+    #   pyinstaller
+    #   pyinstaller-hooks-contrib
+    #   pytest
+pefile==2024.8.26
+    # via pyinstaller
 platformdirs==4.9.4
     # via -r requirements.in
 pluggy==1.6.0
@@ -86,6 +93,10 @@ pydantic-core==2.41.5
     # via pydantic
 pygments==2.19.2
     # via pytest
+pyinstaller==6.19.0
+    # via -r requirements.in
+pyinstaller-hooks-contrib==2026.3
+    # via pyinstaller
 pytest==9.0.2
     # via -r requirements.in
 python-dotenv==1.2.2
@@ -94,6 +105,8 @@ python-jose[cryptography]==3.5.0
     # via -r requirements.in
 python-multipart==0.0.22
     # via -r requirements.in
+pywin32-ctypes==0.2.3
+    # via pyinstaller
 pyyaml==6.0.3
     # via uvicorn
 rsa==4.9.1
@@ -137,3 +150,6 @@ watchfiles==1.1.1
     # via uvicorn
 websockets==16.0
     # via uvicorn
+
+# The following packages are considered to be unsafe in a requirements file:
+# setuptools

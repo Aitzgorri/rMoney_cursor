@@ -4,7 +4,9 @@ rMoney backend — FastAPI application entry point.
 
 import logging
 import logging.handlers
+import sys
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import AsyncGenerator
 
 import structlog
@@ -106,12 +108,46 @@ log = structlog.get_logger()
 
 
 # ---------------------------------------------------------------------------
+# Database migration
+# ---------------------------------------------------------------------------
+
+
+def _run_migrations() -> None:
+    """
+    Run any pending Alembic migrations against the configured database.
+
+    Safe to call on every startup — Alembic is idempotent (no-ops when the
+    schema is already current).
+
+    When running as a PyInstaller bundle, alembic.ini and the alembic/
+    directory are extracted to sys._MEIPASS; from source they live alongside
+    this file in the backend/ directory.
+    """
+    from alembic import command
+    from alembic.config import Config
+
+    base = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).parent
+    ini_path = base / "alembic.ini"
+
+    alembic_cfg = Config(str(ini_path))
+    # Override so the path is absolute regardless of working directory.
+    alembic_cfg.set_main_option("script_location", str(base / "alembic"))
+    alembic_cfg.set_main_option("sqlalchemy.url", f"sqlite:///{settings.db_path}")
+
+    settings.db_path.parent.mkdir(parents=True, exist_ok=True)
+    command.upgrade(alembic_cfg, "head")
+    log.info("migrations_applied")
+
+
+# ---------------------------------------------------------------------------
 # Lifespan — scheduler start / stop
 # ---------------------------------------------------------------------------
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    _run_migrations()
+
     scheduler = AsyncIOScheduler()
     scheduler.add_job(
         run_scheduled_backup,
