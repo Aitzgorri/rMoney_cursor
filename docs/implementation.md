@@ -276,7 +276,7 @@ This phase is about learning the toolchain, not building features.
 
 ## Phase 8 — Frontend Skeleton (Vue + Tauri)
 
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 **Goal**: A running Tauri app window that connects to the backend.
 
