@@ -29,6 +29,7 @@ from routers import (
     plans,
     recurrences,
     transactions,
+    wizard,
 )
 from services.backup import run_scheduled_backup
 
@@ -199,6 +200,7 @@ app.add_middleware(
 # Routers
 # ---------------------------------------------------------------------------
 
+app.include_router(wizard.router)
 app.include_router(auth.router)
 app.include_router(accounts.router)
 app.include_router(payees.router)
