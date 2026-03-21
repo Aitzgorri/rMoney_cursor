@@ -315,7 +315,7 @@ This phase is about learning the toolchain, not building features.
 
 ## Phase 10 — Dashboard Page
 
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 **Goal**: Users see their personal finance position at a glance on launch.
 
@@ -324,6 +324,14 @@ This phase is about learning the toolchain, not building features.
 3. Implement budget status — current month's actual spending vs plan per envelope (progress bars)
 4. Implement upcoming items — recurring transactions due soon
 5. Verify: dashboard loads and updates correctly with real backend data
+
+**Implemented:**
+- `GET /dashboard/` — single endpoint returning all dashboard data: account balances (income − expense aggregated in SQL), last 10 transactions with joined names, envelope budget status (planned vs spent this month), upcoming recurrences (next 14 days)
+- `schemas/dashboard.py` — `AccountBalanceOut`, `RecentTransactionOut`, `EnvelopeBudgetOut`, `UpcomingRecurrenceOut`, `DashboardOut`
+- 18 new backend tests (154 total, all passing)
+- `src/api/client.ts` — typed `apiGet` / `apiPost` helpers + all domain interfaces
+- `src/components/QuickAddModal.vue` — animated slide-up modal with income/expense toggle, account picker, currency auto-fill, date, amount, and notes; invalidates dashboard query on success
+- `DashboardPage.vue` — full implementation: account balance cards, budget progress bars (green/amber/red by usage %), upcoming recurrences with days-until colour-coding, recent transactions table (desktop) / card list (mobile), income/expense summary tiles; loading spinner, error state, empty states throughout
 
 ---
 

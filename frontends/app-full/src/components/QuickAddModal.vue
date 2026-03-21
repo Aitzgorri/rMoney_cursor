@@ -1,0 +1,269 @@
+<script setup lang="ts">
+import { ref, computed, watch } from 'vue'
+import { X, Plus } from 'lucide-vue-next'
+import { useMutation, useQueryClient } from '@tanstack/vue-query'
+import { apiPost, type AccountBalance, type TransactionOut, type TransactionCreate } from '@/api/client'
+
+const props = defineProps<{
+  open: boolean
+  accounts: AccountBalance[]
+}>()
+
+const emit = defineEmits<{
+  close: []
+}>()
+
+const queryClient = useQueryClient()
+
+// ── Form state ────────────────────────────────────────────────────────────────
+const today = new Date().toISOString().slice(0, 10)
+
+const form = ref<TransactionCreate>({
+  account_id: 0,
+  date: today,
+  amount: '',
+  currency: 'EUR',
+  type: 'expense',
+  notes: '',
+})
+
+const errorMsg = ref('')
+
+// Auto-set currency when account changes.
+watch(() => form.value.account_id, (id) => {
+  const acc = props.accounts.find(a => a.id === id)
+  if (acc) form.value.currency = acc.currency
+})
+
+// Pre-select first account when modal opens and has accounts.
+watch(() => props.open, (isOpen) => {
+  if (isOpen && props.accounts.length > 0 && form.value.account_id === 0) {
+    form.value.account_id = props.accounts[0].id
+    form.value.currency  = props.accounts[0].currency
+  }
+  errorMsg.value = ''
+})
+
+const isValid = computed(() =>
+  form.value.account_id > 0 &&
+  form.value.date !== '' &&
+  Number(form.value.amount) > 0,
+)
+
+// ── Mutation ──────────────────────────────────────────────────────────────────
+const { mutate, isPending } = useMutation({
+  mutationFn: (data: TransactionCreate) =>
+    apiPost<TransactionOut>('/transactions/', data),
+  onSuccess: () => {
+    queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+    resetForm()
+    emit('close')
+  },
+  onError: (err: Error) => {
+    errorMsg.value = err.message
+  },
+})
+
+function submit() {
+  if (!isValid.value) return
+  errorMsg.value = ''
+  mutate({
+    account_id: form.value.account_id,
+    date: form.value.date,
+    amount: String(Number(form.value.amount).toFixed(6)),
+    currency: form.value.currency,
+    type: form.value.type,
+    notes: form.value.notes || null,
+  })
+}
+
+function resetForm() {
+  form.value = {
+    account_id: props.accounts[0]?.id ?? 0,
+    date: new Date().toISOString().slice(0, 10),
+    amount: '',
+    currency: props.accounts[0]?.currency ?? 'EUR',
+    type: 'expense',
+    notes: '',
+  }
+}
+
+function close() {
+  errorMsg.value = ''
+  emit('close')
+}
+</script>
+
+<template>
+  <!-- Backdrop -->
+  <Transition
+    enter-active-class="transition-opacity duration-200"
+    enter-from-class="opacity-0"
+    leave-active-class="transition-opacity duration-200"
+    leave-to-class="opacity-0"
+  >
+    <div
+      v-if="open"
+      class="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm"
+      @click="close"
+    />
+  </Transition>
+
+  <!-- Panel -->
+  <Transition
+    enter-active-class="transition-all duration-200"
+    enter-from-class="opacity-0 translate-y-4"
+    leave-active-class="transition-all duration-200"
+    leave-to-class="opacity-0 translate-y-4"
+  >
+    <div
+      v-if="open"
+      class="fixed inset-x-4 bottom-4 sm:inset-auto sm:bottom-auto sm:top-1/2 sm:left-1/2
+             sm:-translate-x-1/2 sm:-translate-y-1/2 z-50
+             bg-white dark:bg-gray-900 rounded-2xl shadow-2xl
+             border border-gray-100 dark:border-gray-800
+             w-full sm:w-[420px] p-6"
+    >
+      <!-- Header -->
+      <div class="flex items-center justify-between mb-5">
+        <h2 class="text-base font-bold text-gray-900 dark:text-gray-100">Quick Add Transaction</h2>
+        <button
+          @click="close"
+          class="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+        >
+          <X class="w-4 h-4" />
+        </button>
+      </div>
+
+      <!-- No accounts state -->
+      <div v-if="accounts.length === 0" class="text-center py-6 space-y-2">
+        <p class="text-sm text-gray-500 dark:text-gray-400">
+          You need at least one account before adding a transaction.
+        </p>
+        <p class="text-xs text-gray-400 dark:text-gray-500">
+          Account management will be available in the Finance section.
+        </p>
+      </div>
+
+      <!-- Form -->
+      <form v-else @submit.prevent="submit" class="space-y-4">
+
+        <!-- Type toggle -->
+        <div class="flex gap-2 p-1 bg-gray-100 dark:bg-gray-800 rounded-xl">
+          <button
+            type="button"
+            @click="form.type = 'expense'"
+            class="flex-1 py-2 rounded-lg text-sm font-semibold transition-colors"
+            :class="form.type === 'expense'
+              ? 'bg-white dark:bg-gray-700 text-red-600 dark:text-red-400 shadow-sm'
+              : 'text-gray-500 dark:text-gray-400'"
+          >
+            Expense
+          </button>
+          <button
+            type="button"
+            @click="form.type = 'income'"
+            class="flex-1 py-2 rounded-lg text-sm font-semibold transition-colors"
+            :class="form.type === 'income'
+              ? 'bg-white dark:bg-gray-700 text-emerald-600 dark:text-emerald-400 shadow-sm'
+              : 'text-gray-500 dark:text-gray-400'"
+          >
+            Income
+          </button>
+        </div>
+
+        <!-- Amount + currency -->
+        <div class="space-y-1.5">
+          <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Amount</label>
+          <div class="flex gap-2">
+            <input
+              v-model="form.amount"
+              type="number"
+              min="0.01"
+              step="0.01"
+              placeholder="0.00"
+              class="flex-1 rounded-xl border border-gray-200 dark:border-gray-700
+                     bg-gray-50 dark:bg-gray-800 px-3 py-2.5 text-sm font-mono
+                     focus:outline-none focus:ring-2 focus:ring-indigo-500
+                     text-gray-900 dark:text-gray-100"
+              required
+            />
+            <span
+              class="px-3 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800
+                     text-sm font-mono font-semibold text-gray-600 dark:text-gray-300
+                     border border-gray-200 dark:border-gray-700 shrink-0"
+            >
+              {{ form.currency }}
+            </span>
+          </div>
+        </div>
+
+        <!-- Account -->
+        <div class="space-y-1.5">
+          <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Account</label>
+          <select
+            v-model="form.account_id"
+            class="w-full rounded-xl border border-gray-200 dark:border-gray-700
+                   bg-gray-50 dark:bg-gray-800 px-3 py-2.5 text-sm
+                   focus:outline-none focus:ring-2 focus:ring-indigo-500
+                   text-gray-900 dark:text-gray-100"
+          >
+            <option v-for="acc in accounts" :key="acc.id" :value="acc.id">
+              {{ acc.name }} ({{ acc.currency }})
+            </option>
+          </select>
+        </div>
+
+        <!-- Date -->
+        <div class="space-y-1.5">
+          <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Date</label>
+          <input
+            v-model="form.date"
+            type="date"
+            class="w-full rounded-xl border border-gray-200 dark:border-gray-700
+                   bg-gray-50 dark:bg-gray-800 px-3 py-2.5 text-sm
+                   focus:outline-none focus:ring-2 focus:ring-indigo-500
+                   text-gray-900 dark:text-gray-100"
+            required
+          />
+        </div>
+
+        <!-- Notes -->
+        <div class="space-y-1.5">
+          <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Notes <span class="normal-case font-normal">(optional)</span></label>
+          <input
+            v-model="form.notes"
+            type="text"
+            placeholder="e.g. Coffee, Salary, Rent…"
+            maxlength="200"
+            class="w-full rounded-xl border border-gray-200 dark:border-gray-700
+                   bg-gray-50 dark:bg-gray-800 px-3 py-2.5 text-sm
+                   focus:outline-none focus:ring-2 focus:ring-indigo-500
+                   text-gray-900 dark:text-gray-100"
+          />
+        </div>
+
+        <!-- Error -->
+        <p v-if="errorMsg" class="text-sm text-red-500">{{ errorMsg }}</p>
+
+        <!-- Submit -->
+        <button
+          type="submit"
+          :disabled="!isValid || isPending"
+          class="w-full py-3 rounded-xl font-semibold text-sm text-white transition-colors
+                 flex items-center justify-center gap-2
+                 disabled:opacity-50 disabled:cursor-not-allowed"
+          :class="form.type === 'income'
+            ? 'bg-emerald-600 hover:bg-emerald-700'
+            : 'bg-red-500 hover:bg-red-600'"
+        >
+          <span v-if="isPending">Saving…</span>
+          <span v-else class="flex items-center gap-2">
+            <Plus class="w-4 h-4" />
+            Add {{ form.type === 'income' ? 'Income' : 'Expense' }}
+          </span>
+        </button>
+      </form>
+    </div>
+  </Transition>
+</template>

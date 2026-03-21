@@ -1,0 +1,55 @@
+"""Pydantic schemas for the GET /dashboard/ endpoint."""
+
+import datetime as dt
+from decimal import Decimal
+
+from pydantic import BaseModel
+
+
+class AccountBalanceOut(BaseModel):
+    id: int
+    name: str
+    currency: str
+    account_type: str
+    balance: Decimal
+
+
+class RecentTransactionOut(BaseModel):
+    id: int
+    date: dt.date
+    amount: Decimal
+    currency: str
+    type: str
+    notes: str | None
+    account_name: str
+    category_name: str | None
+    envelope_name: str | None
+    payee_name: str | None
+
+
+class EnvelopeBudgetOut(BaseModel):
+    envelope_id: int
+    envelope_name: str
+    planned: Decimal
+    spent: Decimal
+    percent_used: float
+
+
+class UpcomingRecurrenceOut(BaseModel):
+    id: int
+    frequency: str
+    next_due_date: dt.date
+    days_until_due: int
+    last_amount: Decimal | None
+    last_currency: str | None
+    last_notes: str | None
+    account_name: str | None
+
+
+class DashboardOut(BaseModel):
+    as_of: dt.date
+    month: str  # "YYYY-MM"
+    accounts: list[AccountBalanceOut]
+    recent_transactions: list[RecentTransactionOut]
+    envelope_budgets: list[EnvelopeBudgetOut]
+    upcoming_recurrences: list[UpcomingRecurrenceOut]
