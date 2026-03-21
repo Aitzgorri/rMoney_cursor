@@ -12,36 +12,60 @@ annotated-types==0.7.0
     # via pydantic
 anyio==4.12.1
     # via
+    #   httpx
     #   starlette
     #   watchfiles
+certifi==2026.2.25
+    # via
+    #   httpcore
+    #   httpx
 click==8.3.1
     # via uvicorn
 colorama==0.4.6
     # via
     #   click
+    #   pytest
     #   uvicorn
 fastapi==0.135.1
     # via -r requirements.in
 greenlet==3.3.2
     # via sqlalchemy
 h11==0.16.0
-    # via uvicorn
+    # via
+    #   httpcore
+    #   uvicorn
+httpcore==1.0.9
+    # via httpx
 httptools==0.7.1
     # via uvicorn
+httpx==0.28.1
+    # via -r requirements.in
 idna==3.11
-    # via anyio
+    # via
+    #   anyio
+    #   httpx
+iniconfig==2.3.0
+    # via pytest
 mako==1.3.10
     # via alembic
 markupsafe==3.0.3
     # via mako
+packaging==26.0
+    # via pytest
 platformdirs==4.9.4
     # via -r requirements.in
+pluggy==1.6.0
+    # via pytest
 pydantic==2.12.5
     # via
     #   -r requirements.in
     #   fastapi
 pydantic-core==2.41.5
     # via pydantic
+pygments==2.19.2
+    # via pytest
+pytest==9.0.2
+    # via -r requirements.in
 python-dotenv==1.2.2
     # via uvicorn
 pyyaml==6.0.3

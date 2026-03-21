@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from config import settings
+from routers import accounts, categories, envelopes, payees, plans, recurrences, transactions
 
 
 def _configure_logging() -> None:
@@ -64,6 +65,19 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# ---------------------------------------------------------------------------
+# Routers
+# ---------------------------------------------------------------------------
+
+app.include_router(accounts.router)
+app.include_router(payees.router)
+app.include_router(categories.router)
+app.include_router(envelopes.router)
+app.include_router(recurrences.router)
+app.include_router(transactions.router)
+app.include_router(plans.router)
 
 
 # ---------------------------------------------------------------------------
