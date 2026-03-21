@@ -263,7 +263,7 @@ This phase is about learning the toolchain, not building features.
 
 ## Phase 7 — PyInstaller Packaging (Backend)
 
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 **Goal**: The backend ships as a single executable file.
 
