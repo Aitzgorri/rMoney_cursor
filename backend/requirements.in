@@ -9,6 +9,7 @@ structlog
 platformdirs
 tomli-w
 
+apscheduler>=3.10,<4
 ofxparse
 python-multipart
 
