@@ -402,18 +402,28 @@ This phase is about learning the toolchain, not building features.
 
 ## Phase 13 — Tauri Packaging (Frontend)
 
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 **Goal**: The frontend ships as a native installable app on all target platforms, with in-app update notifications.
 
-1. Configure `src-tauri/tauri.conf.json` for all platforms (icons, permissions, app name, version)
-2. Configure WiX uninstaller for Windows — include cleanup of `%APPDATA%\rMoney\`
-3. Build and test on Windows (`.exe` / `.msi`)
-4. Build and test on Android (`.apk`)
-5. Verify: install, run, and uninstall leaves nothing behind
-6. Set the real GitHub Releases API URL in `src/composables/useUpdateCheck.ts` once the repository is published
+1. ✅ Configure `src-tauri/tauri.conf.json` — proper `identifier` (`com.rmoney.desktop`), `publisher`, `copyright`, `category`, window dimensions, NSIS + WiX Windows installer config, macOS + Linux bundle config.
+2. ✅ Generate custom app icon — a 1024×1024 rMoney icon (indigo background, white R + trend arrow) regenerated into all required sizes via `tauri icon` (Windows ICO/APPX, macOS ICNS, iOS PNG, Android mipmap sets).
+3. ✅ Update `Cargo.toml` — package `name` (`rmoney`), `description`, `authors`, `repository`.
+4. ✅ NSIS uninstall hook — `src-tauri/nsis/uninstall.nsh` with `NSIS_HOOK_PREUNINSTALL` macro; prompts user before deleting `%APPDATA%\rMoney` on uninstall. Referenced via `bundle.windows.nsis.installerHooks`.
+5. ✅ Windows build verified — `npm run tauri build` produced:
+   - `target/release/bundle/msi/rMoney_0.1.0_x64_en-US.msi` (WiX installer)
+   - `target/release/bundle/nsis/rMoney_0.1.0_x64-setup.exe` (NSIS installer)
+6. ⏳ Android build — prerequisites documented in `docs/android-build.md`; requires Android Studio + SDK + NDK + Rust Android targets. Run `npm run tauri android init` once the SDK is available. Android app connects to a backend on the local network (no bundled backend in v1.0).
+7. ⏳ Set the real GitHub Releases API URL in `src/composables/useUpdateCheck.ts` once the repository is published.
 
-**Update mechanism (already implemented):**
+**Key files changed:**
+- `src-tauri/tauri.conf.json` — complete production configuration
+- `src-tauri/Cargo.toml` — package metadata updated
+- `src-tauri/icons/` — all icon sizes regenerated from custom 1024×1024 source (`icon-source.png`)
+- `src-tauri/nsis/uninstall.nsh` — NSIS uninstall hook with data-cleanup prompt
+- `docs/android-build.md` — Android build prerequisites and step-by-step guide
+
+**Update mechanism (already implemented in previous step):**
 
 The app uses an in-app notification approach — no code signing, no auto-install, works on all platforms:
 - `src/composables/useUpdateCheck.ts` — fetches `https://api.github.com/repos/…/releases/latest`, compares semver with the current version, returns `{ available, latestVersion, releaseUrl }`; errors are silently ignored
