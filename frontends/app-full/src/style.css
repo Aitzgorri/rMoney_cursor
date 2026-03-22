@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Manual theme: `dark:` utilities match `.dark` on an ancestor (usually <html>), not only OS preference. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @layer base {
   :root {
     --background: 0 0% 100%;

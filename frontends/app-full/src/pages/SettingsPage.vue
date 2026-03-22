@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import {
   Settings, CheckCircle, RotateCcw, Wand2, Download, Upload,
@@ -15,6 +15,7 @@ import {
   type BackupListItem, type AccountOut, type ImportPreviewOut,
   type ImportResultOut, type CsvColumnMapping, type TransactionCreate,
 } from '@/api/client'
+import { applyThemeClass } from '@/composables/useThemeClass'
 
 const router   = useRouter()
 const store    = useSettingsStore()
@@ -48,6 +49,12 @@ const generalForm = ref<AppSettingOut>({ base_currency: 'EUR', locale: 'en-GB', 
 const generalSaved = ref(false)
 
 watch(appSetting, (v) => { if (v) generalForm.value = { ...v } }, { immediate: true })
+
+watch(() => generalForm.value.theme, (t) => applyThemeClass(t))
+
+onBeforeUnmount(() => {
+  applyThemeClass(appSetting.value?.theme)
+})
 
 const { mutate: saveGeneral, isPending: savingGeneral, error: generalError } = useMutation({
   mutationFn: () => apiPatch<AppSettingOut>('/settings/', generalForm.value),
