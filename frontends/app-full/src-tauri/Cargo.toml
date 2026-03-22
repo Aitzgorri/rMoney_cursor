@@ -1,6 +1,6 @@
 [package]
 name = "rmoney"
-version = "0.1.0"
+version = "1.0.1"
 description = "rMoney — local-first personal finance tracker"
 authors = ["rMoney Contributors"]
 license = "MIT"

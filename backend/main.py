@@ -14,7 +14,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from config import settings
+from config import APP_VERSION, settings
 from middleware.auth import JWTMiddleware
 from routers import (
     accounts,
@@ -185,7 +185,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
 app = FastAPI(
     title="rMoney",
-    version="0.1.0",
+    version=APP_VERSION,
     lifespan=lifespan,
 )
 

@@ -40,7 +40,7 @@ test.describe('Dashboard', () => {
   })
 
   test('shows backend version in status pill', async ({ page }) => {
-    await expect(page.getByText('v0.1.0')).toBeVisible()
+    await expect(page.getByText('v1.0.1')).toBeVisible()
   })
 
   test('opens QuickAdd modal when add button is clicked', async ({ page }) => {

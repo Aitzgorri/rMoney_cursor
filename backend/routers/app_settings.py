@@ -10,7 +10,7 @@ import structlog
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from config import settings as app_settings
+from config import APP_VERSION, settings as app_settings
 from database import get_db
 from models.finance import Setting
 from schemas.app_settings import AppSettingOut, AppSettingUpdate, BackendInfoOut
@@ -64,7 +64,7 @@ def update_settings(
 def get_info() -> BackendInfoOut:
     """Return read-only system information (file paths, version, network mode)."""
     return BackendInfoOut(
-        version="0.1.0",
+        version=APP_VERSION,
         db_path=str(app_settings.db_path),
         backup_dir=str(app_settings.backup_dir),
         log_dir=str(app_settings.log_dir),

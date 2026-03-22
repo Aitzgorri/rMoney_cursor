@@ -22,6 +22,8 @@ import platformdirs
 import tomli_w
 
 APP_NAME = "rMoney"
+# Shipped app + GitHub Releases tag should stay in sync (semver). Update check compares /health to releases/latest.
+APP_VERSION = "1.0.1"
 
 
 @dataclass

@@ -108,7 +108,7 @@ test.describe('Settings — General and About tabs', () => {
 
   test('about tab shows backend version', async ({ page }) => {
     await page.getByRole('tab', { name: /about/i }).click()
-    await expect(page.getByText('0.1.0').first()).toBeVisible()
+    await expect(page.getByText('1.0.1').first()).toBeVisible()
   })
 
   test('about tab shows db path', async ({ page }) => {

@@ -11,7 +11,7 @@ import { type Page } from '@playwright/test'
 // Mock payloads
 // ---------------------------------------------------------------------------
 
-export const MOCK_HEALTH = { status: 'ok', version: '0.1.0' }
+export const MOCK_HEALTH = { status: 'ok', version: '1.0.1' }
 
 export const MOCK_WIZARD_COMPLETE  = { completed: true }
 export const MOCK_WIZARD_INCOMPLETE = { completed: false }
@@ -87,7 +87,7 @@ export const MOCK_ENVELOPES = [
 export const MOCK_RECURRENCES: unknown[] = []
 
 export const MOCK_BACKEND_INFO = {
-  version: '0.1.0',
+  version: '1.0.1',
   db_path: 'C:\\Users\\user\\AppData\\Roaming\\rMoney\\rmoney.db',
   backup_dir: 'C:\\Users\\user\\AppData\\Roaming\\rMoney\\backups',
   log_dir: 'C:\\Users\\user\\AppData\\Roaming\\rMoney\\logs',

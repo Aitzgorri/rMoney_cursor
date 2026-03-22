@@ -229,6 +229,11 @@ function saveUrl() {
   setTimeout(() => (urlSaved.value = false), 2500)
 }
 
+function resetUrlDraft() {
+  store.resetBackendUrl()
+  urlDraft.value = store.backendUrl
+}
+
 // ── Copy to clipboard ─────────────────────────────────────────────────────────
 const copied = ref('')
 async function copyText(text: string, key: string) {
@@ -593,7 +598,7 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
                   <CheckCircle v-if="urlSaved" class="w-4 h-4" />
                   {{ urlSaved ? 'Saved' : 'Save' }}
                 </button>
-                <button @click="store.resetBackendUrl(); urlDraft.value = store.backendUrl" title="Reset to default"
+                <button type="button" @click="resetUrlDraft" title="Reset to default"
                   class="p-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
                   <RotateCcw class="w-4 h-4" />
                 </button>

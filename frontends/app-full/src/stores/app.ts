@@ -8,7 +8,7 @@
  */
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { checkForUpdate } from '@/composables/useUpdateCheck'
+import { checkForUpdate, resolveCurrentVersionForUpdateCheck } from '@/composables/useUpdateCheck'
 
 export const useAppStore = defineStore('app', () => {
   // ── Wizard ─────────────────────────────────────────────────────────────────
@@ -46,9 +46,10 @@ export const useAppStore = defineStore('app', () => {
   /** Prevents running the check more than once per session. */
   const updateChecked   = ref(false)
 
-  async function checkUpdate(currentVersion: string): Promise<void> {
+  async function checkUpdate(healthVersion: string): Promise<void> {
     if (updateChecked.value) return
     updateChecked.value = true
+    const currentVersion = await resolveCurrentVersionForUpdateCheck(healthVersion)
     const info = await checkForUpdate(currentVersion)
     if (info.available) {
       updateAvailable.value = true
