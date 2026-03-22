@@ -3,7 +3,7 @@ import { ref, computed } from 'vue'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { Wallet, Building2, Tag as TagIcon, FolderTree, Repeat, Plus, Pencil, Trash2, ToggleLeft, ToggleRight, Search, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import { apiGet, apiPatch, apiDelete, type AccountOut, type CategoryOut, type EnvelopeOut, type EnvelopeDeletionImpactOut, type PayeeOut, type RecurrenceOut, type TransactionOut, type TransactionListOut } from '@/api/client'
-import { envelopeLabel, flattenEnvelopesTree } from '@/utils/envelopes'
+import { envelopeLabel, envelopeTreeSegment, flattenEnvelopesTree } from '@/utils/envelopes'
 import TransactionFormModal from '@/components/TransactionFormModal.vue'
 import AccountFormModal from '@/components/AccountFormModal.vue'
 import CategoryFormModal from '@/components/CategoryFormModal.vue'
@@ -366,7 +366,7 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
                 <span
                   class="text-sm text-gray-700 dark:text-gray-300 min-w-0 flex-1 truncate"
                   :style="{ paddingLeft: `${depth * 14}px` }"
-                >{{ envelopeLabel(env) }}</span>
+                >{{ envelopeTreeSegment(env) }}</span>
                 <div class="flex gap-0.5 shrink-0">
                   <button type="button" :class="btnSecondary" :aria-label="`Edit envelope ${envelopeLabel(env)}`" @click="envModal = { open: true, item: env }"><Pencil class="w-3.5 h-3.5" /></button>
                   <button type="button" :class="btnDanger" :aria-label="`Delete envelope ${envelopeLabel(env)}`" @click="requestDeleteEnvelope(env)"><Trash2 class="w-3.5 h-3.5" /></button>

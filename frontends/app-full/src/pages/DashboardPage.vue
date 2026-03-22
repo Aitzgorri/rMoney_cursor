@@ -12,7 +12,8 @@ import {
   Loader2,
 } from 'lucide-vue-next'
 import { useSettingsStore } from '@/stores/settings'
-import { apiGet, type DashboardData } from '@/api/client'
+import { apiGet, type DashboardData, type EnvelopeOut } from '@/api/client'
+import { orderEnvelopeBudgetRows } from '@/utils/envelopes'
 import QuickAddModal from '@/components/QuickAddModal.vue'
 
 const store = useSettingsStore()
@@ -25,6 +26,15 @@ const { data, isLoading, isError, refetch } = useQuery<DashboardData>({
   refetchInterval: 30_000,
   retry: 1,
 })
+
+const { data: envelopeList } = useQuery<EnvelopeOut[]>({
+  queryKey: ['envelopes'],
+  queryFn: () => apiGet('/envelopes/'),
+})
+
+const dashboardEnvelopeBudgetRows = computed(() =>
+  data.value ? orderEnvelopeBudgetRows(data.value.envelope_budgets, envelopeList.value ?? []) : [],
+)
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function fmt(amount: string | number, currency = 'EUR'): string {
@@ -175,25 +185,28 @@ function budgetPct(used: unknown): number {
 
           <ul v-else class="divide-y divide-gray-50 dark:divide-gray-800">
             <li
-              v-for="b in data.envelope_budgets"
-              :key="b.envelope_id"
+              v-for="row in dashboardEnvelopeBudgetRows"
+              :key="row.budget.envelope_id"
               class="px-5 py-3 space-y-1.5"
             >
-              <div class="flex items-center justify-between text-sm">
-                <span class="font-medium text-gray-700 dark:text-gray-300 truncate">{{ b.envelope_name }}</span>
-                <span class="text-xs tabular-nums text-gray-500 dark:text-gray-400 ml-2 shrink-0">
-                  {{ fmt(b.spent) }} / {{ fmt(b.planned) }}
+              <div class="flex items-center justify-between text-sm gap-2 min-w-0">
+                <span
+                  class="font-medium text-gray-700 dark:text-gray-300 truncate min-w-0"
+                  :style="{ paddingLeft: `${row.depth * 14}px` }"
+                >{{ row.label }}</span>
+                <span class="text-xs tabular-nums text-gray-500 dark:text-gray-400 shrink-0">
+                  {{ fmt(row.budget.spent) }} / {{ fmt(row.budget.planned) }}
                 </span>
               </div>
-              <div :class="['h-2 rounded-full overflow-hidden', progressBg(budgetPct(b.percent_used))]">
+              <div :class="['h-2 rounded-full overflow-hidden', progressBg(budgetPct(row.budget.percent_used))]">
                 <div
-                  :class="['h-full rounded-full transition-all', progressColor(budgetPct(b.percent_used))]"
-                  :style="{ width: `${Math.min(budgetPct(b.percent_used), 100)}%` }"
+                  :class="['h-full rounded-full transition-all', progressColor(budgetPct(row.budget.percent_used))]"
+                  :style="{ width: `${Math.min(budgetPct(row.budget.percent_used), 100)}%` }"
                 />
               </div>
               <p class="text-[11px] text-right"
-                 :class="budgetPct(b.percent_used) >= 100 ? 'text-red-500' : budgetPct(b.percent_used) >= 80 ? 'text-amber-500' : 'text-gray-400 dark:text-gray-500'">
-                {{ budgetPct(b.percent_used).toFixed(0) }}% used
+                 :class="budgetPct(row.budget.percent_used) >= 100 ? 'text-red-500' : budgetPct(row.budget.percent_used) >= 80 ? 'text-amber-500' : 'text-gray-400 dark:text-gray-500'">
+                {{ budgetPct(row.budget.percent_used).toFixed(0) }}% used
               </p>
             </li>
           </ul>

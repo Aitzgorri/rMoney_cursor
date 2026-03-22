@@ -359,7 +359,7 @@ This phase is about learning the toolchain, not building features.
 - `src/components/EnvelopeFormModal.vue` — create/edit envelope: optional **parent** (top-level or any non-descendant envelope) + **name**; receives full `envelopes` list from Finance page
 - `src/components/RecurrenceFormModal.vue` — create/edit recurrence: frequency (daily/weekly/monthly/yearly), next due date, optional end date
 - `src/components/PlanFormModal.vue` — create/edit budget plan: name, recurring/one-off toggle, period (week/month/quarter/year), amount, optional envelope (sorted by `display_path`) & category, start/end dates
-- `src/pages/FinancePage.vue` — full 5-tab implementation (tab bar: `type="button"`, `setFinanceTab`, `min-h-0` + sticky header + `flex-wrap` on narrow widths; Lucide **`Tag` imported as `TagIcon`** to avoid template/component name clashes; **`envelopesTree`** computed + safe envelope path sorting in `utils/envelopes.ts` for the **Envelopes** tab):
+- `src/pages/FinancePage.vue` — full 5-tab implementation (tab bar: `type="button"`, `setFinanceTab`, `min-h-0` + sticky header + `flex-wrap` on narrow widths; Lucide **`Tag` imported as `TagIcon`** to avoid template/component name clashes; **`envelopesTree`** from **`flattenEnvelopesTree`** for the **Envelopes** tab — parent/child order, siblings A–Z by name, indented rows):
   - **Transactions**: search by notes, filter by type/account/date range, paginated table (20/page with prev/next), edit/delete per row
   - **Accounts**: table with type/currency/active-status toggle (enable/disable without delete), edit/delete
   - **Categories**: list with add/edit/delete, colour-coded by income/expense type
@@ -480,12 +480,12 @@ The app uses an in-app notification approach — no code signing, no auto-instal
 **Frontend**
 
 - `src/api/client.ts` — `EnvelopeOut` (`parent_id`, **`display_path` optional** in typings for older responses); `EnvelopeDeletionImpactOut` / `EnvelopeDeletionItem` for `GET …/deletion-impact`.
-- `src/utils/envelopes.ts` — tree flattening, parent options (excludes self and descendants when editing); **`envelopeLabel`** / **`envelopeSortKey`** — label prefers `display_path`, then `name`, then `Envelope #id` so lists and selects stay readable if `display_path` is missing; tree sort uses the same key.
-- `FinancePage.vue` — **Envelopes** tab (separate from **Categories**): hierarchical list with **`envelopeLabel`**, `min-w-0` + truncate; **Transactions** tab column uses the same label helper for category/envelope; **`requestDeleteEnvelope`**: loads `deletion-impact`, opens **`ConfirmDialog`** with a bullet list when multiple envelopes; confirms then **`DELETE`** with `?cascade_subenvelopes=true` only when the subtree has more than one envelope (leaf = plain delete).
+- `src/utils/envelopes.ts` — **`flattenEnvelopesTree`** (depth-first, siblings A–Z by **local name**); **`envelopeTreeSegment`** for indented row text; **`indentedEnvelopeOptionLabel`** / **`parentEnvelopeChoicesTree`** for modal `<select>`s; **`orderEnvelopeBudgetRows`** for budget tables + dashboard widget; **`envelopeLabel`** for full display path (transaction column, delete copy, aria).
+- `FinancePage.vue` — **Envelopes** tab: tree list with **`envelopeTreeSegment`** + indent; **Transactions** column uses **`envelopeLabel`** for full path; **`requestDeleteEnvelope`**: loads `deletion-impact`, opens **`ConfirmDialog`** with a bullet list when multiple envelopes; confirms then **`DELETE`** with `?cascade_subenvelopes=true` only when the subtree has more than one envelope (leaf = plain delete).
 - `ConfirmDialog.vue` — optional **`title`** prop; message uses **`whitespace-pre-line`** so multi-line deletion lists render correctly.
-- `EnvelopeFormModal.vue`, `TransactionFormModal.vue`, `PlanFormModal.vue`, `BudgetPage.vue` (plan groups) — parent/envelope options and sorting via **`envelopeLabel`** / **`envelopeSortKey`**.
+- `EnvelopeFormModal.vue`, `TransactionFormModal.vue`, `PlanFormModal.vue` — envelope/parent `<select>`s use **`flattenEnvelopesTree`** + **`indentedEnvelopeOptionLabel`** (NBSP indent); **`BudgetPage.vue`** plan groups and vs-actual table use tree order + indent.
 - `AppLayout.vue` — `min-h-0` on the main column / `<main>` so nested routes (Finance, Dashboard) get a bounded height and content is visible.
-- `DashboardPage.vue` — safe budget `percent_used`, header/contrast, and a **`v-else`** when the dashboard query is idle so the main pane is never blank.
+- `DashboardPage.vue` — safe budget `percent_used`, header/contrast, **`v-else`** when the dashboard query is idle; loads **`/envelopes/`** so the budget widget matches Finance tree order/indent.
 - E2E: `tests/e2e/fixtures/api-mocks.ts` — `GET …/envelopes/*/deletion-impact` returns `{ envelopes: [...] }`; list `GET /envelopes/` still returns `MOCK_ENVELOPES`.
 - Tests: `backend/tests/test_envelopes.py` — `deletion-impact`, delete without vs with `cascade_subenvelopes`, subtree removal, leaf delete.
 

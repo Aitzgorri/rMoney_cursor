@@ -3,7 +3,7 @@ import { ref, computed } from 'vue'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { PiggyBank, Plus, Pencil, Trash2, BarChart3 } from 'lucide-vue-next'
 import { apiGet, apiDelete, type PlanOut, type EnvelopeOut, type CategoryOut, type DashboardData } from '@/api/client'
-import { envelopeLabel } from '@/utils/envelopes'
+import { envelopeTreeSegment, flattenEnvelopesTree, orderEnvelopeBudgetRows } from '@/utils/envelopes'
 import PlanFormModal from '@/components/PlanFormModal.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 
@@ -17,7 +17,7 @@ const { data: categories } = useQuery<CategoryOut[]>({ queryKey: ['categories'],
 const { data: plans      } = useQuery<PlanOut[]>({ queryKey: ['plans'],           queryFn: () => apiGet('/plans/') })
 const { data: dashboard  } = useQuery<DashboardData>({ queryKey: ['dashboard'],   queryFn: () => apiGet('/dashboard/') })
 
-// Plans grouped by envelope
+// Plans grouped by envelope, in tree order with depth for indentation
 const plansByEnvelope = computed(() => {
   if (!plans.value) return []
   const map = new Map<number | null, PlanOut[]>()
@@ -26,11 +26,31 @@ const plansByEnvelope = computed(() => {
     if (!map.has(key)) map.set(key, [])
     map.get(key)!.push(p)
   }
-  return Array.from(map.entries()).map(([env_id, ps]) => ({
-    envelope: envelopes.value?.find(e => e.id === env_id) ?? null,
-    plans: ps,
-  }))
+  const envs = envelopes.value ?? []
+  const order: { envelope: EnvelopeOut | null; depth: number; plans: PlanOut[] }[] = []
+  const seen = new Set<number>()
+  for (const { env, depth } of flattenEnvelopesTree(envs)) {
+    const ps = map.get(env.id)
+    if (ps?.length) {
+      order.push({ envelope: env, depth, plans: ps })
+      seen.add(env.id)
+    }
+  }
+  for (const [env_id, ps] of map) {
+    if (env_id == null || !ps.length || seen.has(env_id)) continue
+    const e = envs.find(x => x.id === env_id)
+    if (e) order.push({ envelope: e, depth: 0, plans: ps })
+  }
+  const noEnv = map.get(null)
+  if (noEnv?.length) order.push({ envelope: null, depth: 0, plans: noEnv })
+  return order
 })
+
+const envelopeBudgetRows = computed(() =>
+  dashboard.value
+    ? orderEnvelopeBudgetRows(dashboard.value.envelope_budgets, envelopes.value ?? [])
+    : [],
+)
 
 const planModal = ref({ open: false, item: null as PlanOut | null })
 const confirm   = ref({ open: false, message: '', onConfirm: () => {} })
@@ -107,8 +127,11 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
           <div v-for="group in plansByEnvelope" :key="group.envelope?.id ?? 'none'"
             class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden">
             <div class="px-5 py-3 border-b border-gray-50 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30">
-              <p class="text-sm font-semibold text-gray-700 dark:text-gray-300">
-                {{ group.envelope ? envelopeLabel(group.envelope) : 'No envelope' }}
+              <p
+                class="text-sm font-semibold text-gray-700 dark:text-gray-300 truncate min-w-0"
+                :style="{ paddingLeft: `${group.depth * 14}px` }"
+              >
+                {{ group.envelope ? envelopeTreeSegment(group.envelope) : 'No envelope' }}
               </p>
             </div>
             <table class="w-full text-sm">
@@ -167,26 +190,31 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
                 </tr>
               </thead>
               <tbody class="divide-y divide-gray-50 dark:divide-gray-800">
-                <tr v-for="b in dashboard.envelope_budgets" :key="b.envelope_id" class="hover:bg-gray-50 dark:hover:bg-gray-800/50">
-                  <td class="px-5 py-3 font-medium text-gray-700 dark:text-gray-300">{{ b.envelope_name }}</td>
-                  <td class="px-5 py-3 text-right tabular-nums text-gray-500 dark:text-gray-400">{{ fmt(b.planned) }}</td>
+                <tr v-for="row in envelopeBudgetRows" :key="row.budget.envelope_id" class="hover:bg-gray-50 dark:hover:bg-gray-800/50">
+                  <td
+                    class="px-5 py-3 font-medium text-gray-700 dark:text-gray-300 min-w-0"
+                    :style="{ paddingLeft: `${row.depth * 14 + 20}px` }"
+                  >
+                    <span class="truncate block">{{ row.label }}</span>
+                  </td>
+                  <td class="px-5 py-3 text-right tabular-nums text-gray-500 dark:text-gray-400">{{ fmt(row.budget.planned) }}</td>
                   <td class="px-5 py-3 text-right tabular-nums font-semibold"
-                    :class="b.percent_used >= 100 ? 'text-red-500' : b.percent_used >= 80 ? 'text-amber-500' : 'text-gray-700 dark:text-gray-300'">
-                    {{ fmt(b.spent) }}
+                    :class="row.budget.percent_used >= 100 ? 'text-red-500' : row.budget.percent_used >= 80 ? 'text-amber-500' : 'text-gray-700 dark:text-gray-300'">
+                    {{ fmt(row.budget.spent) }}
                   </td>
                   <td class="px-5 py-3 text-right tabular-nums"
-                    :class="Number(b.planned) - Number(b.spent) < 0 ? 'text-red-500' : 'text-emerald-600 dark:text-emerald-400'">
-                    {{ fmt(Number(b.planned) - Number(b.spent)) }}
+                    :class="Number(row.budget.planned) - Number(row.budget.spent) < 0 ? 'text-red-500' : 'text-emerald-600 dark:text-emerald-400'">
+                    {{ fmt(Number(row.budget.planned) - Number(row.budget.spent)) }}
                   </td>
                   <td class="px-5 py-3 hidden md:table-cell">
                     <div class="flex items-center gap-2">
-                      <div :class="['flex-1 h-2 rounded-full overflow-hidden', progressBg(b.percent_used)]">
-                        <div :class="['h-full rounded-full', progressColor(b.percent_used)]"
-                          :style="{ width: `${Math.min(b.percent_used, 100)}%` }" />
+                      <div :class="['flex-1 h-2 rounded-full overflow-hidden', progressBg(row.budget.percent_used)]">
+                        <div :class="['h-full rounded-full', progressColor(row.budget.percent_used)]"
+                          :style="{ width: `${Math.min(row.budget.percent_used, 100)}%` }" />
                       </div>
                       <span class="text-xs tabular-nums w-10 text-right"
-                        :class="b.percent_used >= 100 ? 'text-red-500' : 'text-gray-400 dark:text-gray-500'">
-                        {{ b.percent_used.toFixed(0) }}%
+                        :class="row.budget.percent_used >= 100 ? 'text-red-500' : 'text-gray-400 dark:text-gray-500'">
+                        {{ row.budget.percent_used.toFixed(0) }}%
                       </span>
                     </div>
                   </td>

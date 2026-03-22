@@ -7,7 +7,7 @@ import {
   type TransactionOut, type AccountOut, type CategoryOut,
   type EnvelopeOut, type PayeeOut, type RecurrenceOut,
 } from '@/api/client'
-import { envelopeLabel, envelopeSortKey } from '@/utils/envelopes'
+import { flattenEnvelopesTree, indentedEnvelopeOptionLabel } from '@/utils/envelopes'
 
 const props = defineProps<{
   open: boolean
@@ -45,11 +45,7 @@ const filteredCategories = computed(() =>
   props.categories.filter(c => c.type === form.value.type),
 )
 
-const envelopesSorted = computed(() =>
-  [...props.envelopes].sort((a, b) =>
-    envelopeSortKey(a).localeCompare(envelopeSortKey(b), undefined, { sensitivity: 'base' }),
-  ),
-)
+const envelopesTreeRows = computed(() => flattenEnvelopesTree(props.envelopes))
 
 watch(() => props.open, (v) => {
   if (!v) return
@@ -200,7 +196,9 @@ const inputClass = 'w-full rounded-xl border border-gray-200 dark:border-gray-70
               <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Envelope</label>
               <select v-model="form.envelope_id" :class="inputClass">
                 <option :value="null">— none —</option>
-                <option v-for="e in envelopesSorted" :key="e.id" :value="e.id">{{ envelopeLabel(e) }}</option>
+                <option v-for="{ env, depth } in envelopesTreeRows" :key="env.id" :value="env.id">
+                  {{ indentedEnvelopeOptionLabel(depth, env) }}
+                </option>
               </select>
             </div>
           </div>
