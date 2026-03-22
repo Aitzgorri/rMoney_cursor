@@ -60,17 +60,23 @@ const progressBg = (pct: number) => {
   if (pct >= 80)  return 'bg-amber-100 dark:bg-amber-900/20'
   return 'bg-emerald-100 dark:bg-emerald-900/20'
 }
+
+/** Coerce API values so `.toFixed` / width math never throws if JSON types drift. */
+function budgetPct(used: unknown): number {
+  const n = Number(used)
+  return Number.isFinite(n) ? n : 0
+}
 </script>
 
 <template>
   <div class="px-4 sm:px-6 py-8 max-w-5xl mx-auto space-y-6">
 
     <!-- ── Header ───────────────────────────────────────────────────────────── -->
-    <div class="flex items-center justify-between gap-3">
+    <div class="flex items-center justify-between gap-3 text-gray-900 dark:text-gray-100">
       <div class="flex items-center gap-3">
         <LayoutDashboard class="w-6 h-6 text-indigo-600 dark:text-indigo-400 shrink-0" />
         <div>
-          <h1 class="text-2xl font-bold tracking-tight">Dashboard</h1>
+          <h1 class="text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100">Dashboard</h1>
           <p v-if="data" class="text-xs text-gray-400 dark:text-gray-500">
             {{ monthLabel(data.month) }}
           </p>
@@ -179,15 +185,15 @@ const progressBg = (pct: number) => {
                   {{ fmt(b.spent) }} / {{ fmt(b.planned) }}
                 </span>
               </div>
-              <div :class="['h-2 rounded-full overflow-hidden', progressBg(b.percent_used)]">
+              <div :class="['h-2 rounded-full overflow-hidden', progressBg(budgetPct(b.percent_used))]">
                 <div
-                  :class="['h-full rounded-full transition-all', progressColor(b.percent_used)]"
-                  :style="{ width: `${Math.min(b.percent_used, 100)}%` }"
+                  :class="['h-full rounded-full transition-all', progressColor(budgetPct(b.percent_used))]"
+                  :style="{ width: `${Math.min(budgetPct(b.percent_used), 100)}%` }"
                 />
               </div>
               <p class="text-[11px] text-right"
-                 :class="b.percent_used >= 100 ? 'text-red-500' : b.percent_used >= 80 ? 'text-amber-500' : 'text-gray-400 dark:text-gray-500'">
-                {{ b.percent_used.toFixed(0) }}% used
+                 :class="budgetPct(b.percent_used) >= 100 ? 'text-red-500' : budgetPct(b.percent_used) >= 80 ? 'text-amber-500' : 'text-gray-400 dark:text-gray-500'">
+                {{ budgetPct(b.percent_used).toFixed(0) }}% used
               </p>
             </li>
           </ul>
@@ -374,6 +380,21 @@ const progressBg = (pct: number) => {
       </section>
 
     </template>
+
+    <!-- ── Fallback (avoids a blank main if query ends without data/error/loading) ── -->
+    <div
+      v-else
+      class="rounded-2xl border border-dashed border-gray-200 dark:border-gray-700 bg-white/50 dark:bg-gray-900/50 px-6 py-16 text-center space-y-3"
+    >
+      <p class="text-sm text-gray-600 dark:text-gray-400">Dashboard could not be displayed.</p>
+      <button
+        type="button"
+        class="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+        @click="refetch()"
+      >
+        Try again
+      </button>
+    </div>
   </div>
 
   <!-- ── Quick-add modal ─────────────────────────────────────────────────────── -->

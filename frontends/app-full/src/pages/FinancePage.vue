@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
-import { Wallet, Building2, Tag, Repeat, Plus, Pencil, Trash2, ToggleLeft, ToggleRight, Search, ChevronLeft, ChevronRight } from 'lucide-vue-next'
+import { Wallet, Building2, Tag as TagIcon, Repeat, Plus, Pencil, Trash2, ToggleLeft, ToggleRight, Search, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import { apiGet, apiPatch, apiDelete, type AccountOut, type CategoryOut, type EnvelopeOut, type EnvelopeDeletionImpactOut, type PayeeOut, type RecurrenceOut, type TransactionOut, type TransactionListOut } from '@/api/client'
-import { flattenEnvelopesTree } from '@/utils/envelopes'
+import { envelopeLabel, flattenEnvelopesTree } from '@/utils/envelopes'
 import TransactionFormModal from '@/components/TransactionFormModal.vue'
 import AccountFormModal from '@/components/AccountFormModal.vue'
 import CategoryFormModal from '@/components/CategoryFormModal.vue'
@@ -17,7 +17,7 @@ const activeTab = ref<Tab>('transactions')
 const tabs: { id: Tab; label: string; icon: typeof Wallet }[] = [
   { id: 'transactions', label: 'Transactions', icon: Wallet },
   { id: 'accounts',     label: 'Accounts',     icon: Building2 },
-  { id: 'categories',   label: 'Categories',   icon: Tag },
+  { id: 'categories',   label: 'Categories',   icon: TagIcon },
   { id: 'recurrences',  label: 'Recurring',    icon: Repeat },
 ]
 
@@ -29,6 +29,20 @@ const { data: categories } = useQuery<CategoryOut[]>({ queryKey: ['categories'],
 const { data: envelopes  } = useQuery<EnvelopeOut[]>({ queryKey: ['envelopes'],  queryFn: () => apiGet('/envelopes/') })
 const { data: payees     } = useQuery<PayeeOut[]>({ queryKey: ['payees'],        queryFn: () => apiGet('/payees/') })
 const { data: recurrences} = useQuery<RecurrenceOut[]>({ queryKey: ['recurrences'], queryFn: () => apiGet('/recurrences/') })
+
+/** Envelope rows for Categories tab (defensive against undefined `envelopes` / missing `display_path`). */
+const envelopesTree = computed(() => flattenEnvelopesTree(envelopes.value ?? []))
+
+function setFinanceTab(id: Tab) {
+  activeTab.value = id
+}
+
+function categoryOrEnvelopeLabel(tx: TransactionOut): string {
+  const catName = categories.value?.find(c => c.id === tx.category_id)?.name
+  if (catName) return catName
+  const env = envelopes.value?.find(e => e.id === tx.envelope_id)
+  return env ? envelopeLabel(env) : '—'
+}
 
 // ── Transactions tab ──────────────────────────────────────────────────────────
 const PAGE_SIZE = 20
@@ -101,11 +115,11 @@ async function requestDeleteEnvelope(env: EnvelopeOut) {
   try {
     const impact = await apiGet<EnvelopeDeletionImpactOut>(`/envelopes/${env.id}/deletion-impact`)
     const multi = impact.envelopes.length > 1
-    const bulletList = impact.envelopes.map(e => `• ${e.display_path}`).join('\n')
+    const bulletList = impact.envelopes.map(e => `• ${envelopeLabel(e)}`).join('\n')
     const title = multi ? 'Delete envelopes?' : 'Delete envelope?'
     const message = multi
       ? `The following ${impact.envelopes.length} envelopes will be permanently deleted:\n\n${bulletList}\n\nTransactions and plans will keep their amounts but will no longer be linked to these envelopes.\n\nThis cannot be undone.`
-      : `Delete "${impact.envelopes[0].display_path}"? This cannot be undone.`
+      : `Delete "${envelopeLabel(impact.envelopes[0])}"? This cannot be undone.`
     openConfirm(message, () => delEnv.mutate({ id: env.id, cascade: multi }), title)
   }
   catch {
@@ -133,15 +147,17 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
 </script>
 
 <template>
-  <div class="flex flex-col h-full">
-    <!-- ── Page header + Tab bar ─────────────────────────────────────────── -->
-    <div class="px-4 sm:px-6 pt-6 pb-0 bg-white dark:bg-gray-900 border-b border-gray-100 dark:border-gray-800">
+  <div class="flex flex-col h-full min-h-0">
+    <!-- ── Page header + Tab bar (shrink-0 + sticky so tabs stay clickable when the page scrolls) ── -->
+    <div
+      class="shrink-0 sticky top-0 z-20 px-4 sm:px-6 pt-6 pb-0 bg-white dark:bg-gray-900 border-b border-gray-100 dark:border-gray-800"
+    >
       <div class="flex items-center justify-between mb-4">
         <div class="flex items-center gap-3">
           <Wallet class="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
           <h1 class="text-2xl font-bold tracking-tight">Finance</h1>
         </div>
-        <button @click="txModal = { open: true, item: null }"
+        <button type="button" @click="txModal = { open: true, item: null }"
           class="flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors">
           <Plus class="w-4 h-4" />
           <span class="hidden sm:inline">Add Transaction</span>
@@ -151,9 +167,10 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
       <nav role="tablist" aria-label="Finance sections" class="flex gap-1 -mb-px">
         <button
           v-for="tab in tabs" :key="tab.id"
+          type="button"
           role="tab"
           :aria-selected="activeTab === tab.id"
-          @click="activeTab = tab.id"
+          @click.stop="setFinanceTab(tab.id)"
           class="flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors"
           :class="activeTab === tab.id
             ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400 dark:border-indigo-400'
@@ -166,7 +183,7 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
     </div>
 
     <!-- ── Tab content ────────────────────────────────────────────────────── -->
-    <div class="flex-1 overflow-y-auto px-4 sm:px-6 py-6 space-y-4">
+    <div class="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-6 space-y-4">
 
       <!-- ═══ TRANSACTIONS ══════════════════════════════════════════════════ -->
       <template v-if="activeTab === 'transactions'">
@@ -221,7 +238,7 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
                   {{ accounts?.find(a => a.id === tx.account_id)?.name ?? '—' }}
                 </td>
                 <td class="px-4 py-3 text-gray-500 dark:text-gray-400 hidden lg:table-cell truncate max-w-[120px]">
-                  {{ categories?.find(c => c.id === tx.category_id)?.name ?? envelopes?.find(e => e.id === tx.envelope_id)?.display_path ?? '—' }}
+                  {{ categoryOrEnvelopeLabel(tx) }}
                 </td>
                 <td class="px-4 py-3 text-right tabular-nums font-semibold whitespace-nowrap">
                   <span :class="tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'">
@@ -344,12 +361,15 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
             <div class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden">
               <div v-if="!envelopes || envelopes.length === 0" class="px-5 py-8 text-center text-sm text-gray-400 dark:text-gray-500">No envelopes yet.</div>
               <ul v-else class="divide-y divide-gray-50 dark:divide-gray-800">
-                <li v-for="{ env, depth } in flattenEnvelopesTree(envelopes)" :key="env.id"
+                <li v-for="{ env, depth } in envelopesTree" :key="env.id"
                   class="px-4 py-3 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-gray-800/50">
-                  <span class="text-sm text-gray-700 dark:text-gray-300" :style="{ paddingLeft: `${depth * 14}px` }">{{ env.display_path }}</span>
-                  <div class="flex gap-0.5">
-                    <button :class="btnSecondary" :aria-label="`Edit envelope ${env.display_path}`" @click="envModal = { open: true, item: env }"><Pencil class="w-3.5 h-3.5" /></button>
-                    <button :class="btnDanger" :aria-label="`Delete envelope ${env.display_path}`" @click="requestDeleteEnvelope(env)"><Trash2 class="w-3.5 h-3.5" /></button>
+                  <span
+                    class="text-sm text-gray-700 dark:text-gray-300 min-w-0 flex-1 truncate"
+                    :style="{ paddingLeft: `${depth * 14}px` }"
+                  >{{ envelopeLabel(env) }}</span>
+                  <div class="flex gap-0.5 shrink-0">
+                    <button :class="btnSecondary" :aria-label="`Edit envelope ${envelopeLabel(env)}`" @click="envModal = { open: true, item: env }"><Pencil class="w-3.5 h-3.5" /></button>
+                    <button :class="btnDanger" :aria-label="`Delete envelope ${envelopeLabel(env)}`" @click="requestDeleteEnvelope(env)"><Trash2 class="w-3.5 h-3.5" /></button>
                   </div>
                 </li>
               </ul>

@@ -359,7 +359,7 @@ This phase is about learning the toolchain, not building features.
 - `src/components/EnvelopeFormModal.vue` — create/edit envelope: optional **parent** (top-level or any non-descendant envelope) + **name**; receives full `envelopes` list from Finance page
 - `src/components/RecurrenceFormModal.vue` — create/edit recurrence: frequency (daily/weekly/monthly/yearly), next due date, optional end date
 - `src/components/PlanFormModal.vue` — create/edit budget plan: name, recurring/one-off toggle, period (week/month/quarter/year), amount, optional envelope (sorted by `display_path`) & category, start/end dates
-- `src/pages/FinancePage.vue` — full 4-tab implementation:
+- `src/pages/FinancePage.vue` — full 4-tab implementation (tab bar: `type="button"`, `setFinanceTab`, `min-h-0` + sticky header so tabs stay usable; Lucide **`Tag` imported as `TagIcon`** to avoid template/component name clashes; **`envelopesTree`** computed + safe envelope path sorting in `utils/envelopes.ts` so the Categories tab always mounts):
   - **Transactions**: search by notes, filter by type/account/date range, paginated table (20/page with prev/next), edit/delete per row
   - **Accounts**: table with type/currency/active-status toggle (enable/disable without delete), edit/delete
   - **Categories & Envelopes**: side-by-side lists with add/edit/delete, category colour-coded by type; **envelopes** shown in tree order with `display_path` (nested: `Parent › Child`); envelope **delete** previews the full subtree via the API and requires confirmation listing every path
@@ -454,7 +454,7 @@ The app uses an in-app notification approach — no code signing, no auto-instal
 
 **Goal**: Specify needed features in detail
 
-**Assumptions**: Work on these requests in branch "features"
+**Assumptions**: Implement in a **feature branch** (this repo: `feature/…`), then merge to `develop`.
 
 1. ✅ **Hierarchical envelopes** — implemented as below.
 
@@ -478,11 +478,13 @@ The app uses an in-app notification approach — no code signing, no auto-instal
 
 **Frontend**
 
-- `src/api/client.ts` — `EnvelopeOut` (`parent_id`, `display_path`); `EnvelopeDeletionImpactOut` / `EnvelopeDeletionItem` for `GET …/deletion-impact`.
-- `src/utils/envelopes.ts` — tree flattening, parent options (excludes self and descendants when editing).
-- `FinancePage.vue` — envelopes list + transaction column; **`requestDeleteEnvelope`**: loads `deletion-impact`, opens **`ConfirmDialog`** with a bullet list when multiple envelopes; confirms then **`DELETE`** with `?cascade_subenvelopes=true` only when the subtree has more than one envelope (leaf = plain delete).
+- `src/api/client.ts` — `EnvelopeOut` (`parent_id`, **`display_path` optional** in typings for older responses); `EnvelopeDeletionImpactOut` / `EnvelopeDeletionItem` for `GET …/deletion-impact`.
+- `src/utils/envelopes.ts` — tree flattening, parent options (excludes self and descendants when editing); **`envelopeLabel`** / **`envelopeSortKey`** — label prefers `display_path`, then `name`, then `Envelope #id` so lists and selects stay readable if `display_path` is missing; tree sort uses the same key.
+- `FinancePage.vue` — envelopes list + transaction column (row label: **`envelopeLabel`**, `min-w-0` + truncate so names show beside actions); **`requestDeleteEnvelope`**: loads `deletion-impact`, opens **`ConfirmDialog`** with a bullet list when multiple envelopes; confirms then **`DELETE`** with `?cascade_subenvelopes=true` only when the subtree has more than one envelope (leaf = plain delete).
 - `ConfirmDialog.vue` — optional **`title`** prop; message uses **`whitespace-pre-line`** so multi-line deletion lists render correctly.
-- `EnvelopeFormModal.vue`, `TransactionFormModal.vue`, `PlanFormModal.vue`, `BudgetPage.vue` (plan groups) — as before (`display_path`, parent picker, etc.).
+- `EnvelopeFormModal.vue`, `TransactionFormModal.vue`, `PlanFormModal.vue`, `BudgetPage.vue` (plan groups) — parent/envelope options and sorting via **`envelopeLabel`** / **`envelopeSortKey`**.
+- `AppLayout.vue` — `min-h-0` on the main column / `<main>` so nested routes (Finance, Dashboard) get a bounded height and content is visible.
+- `DashboardPage.vue` — safe budget `percent_used`, header/contrast, and a **`v-else`** when the dashboard query is idle so the main pane is never blank.
 - E2E: `tests/e2e/fixtures/api-mocks.ts` — `GET …/envelopes/*/deletion-impact` returns `{ envelopes: [...] }`; list `GET /envelopes/` still returns `MOCK_ENVELOPES`.
 - Tests: `backend/tests/test_envelopes.py` — `deletion-impact`, delete without vs with `cascade_subenvelopes`, subtree removal, leaf delete.
 

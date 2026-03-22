@@ -3,7 +3,7 @@ import { ref, watch, computed } from 'vue'
 import { X } from 'lucide-vue-next'
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import { apiPost, apiPatch, type EnvelopeOut } from '@/api/client'
-import { parentOptionsForEnvelope } from '@/utils/envelopes'
+import { envelopeLabel, parentOptionsForEnvelope } from '@/utils/envelopes'
 
 const props = defineProps<{
   open: boolean
@@ -69,7 +69,7 @@ const { mutate, isPending } = useMutation({
             <select id="env-parent" v-model="parentId"
               class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-gray-900 dark:text-gray-100">
               <option value="">— Top level —</option>
-              <option v-for="e in parentChoices" :key="e.id" :value="e.id">{{ e.display_path }}</option>
+              <option v-for="e in parentChoices" :key="e.id" :value="e.id">{{ envelopeLabel(e) }}</option>
             </select>
           </div>
           <div>

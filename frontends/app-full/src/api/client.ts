@@ -175,7 +175,8 @@ export interface EnvelopeOut {
   id: number
   name: string
   parent_id: number | null
-  display_path: string
+  /** May be missing from older backends; UI falls back to `name`. */
+  display_path?: string | null
   created_at: string
   updated_at: string
 }

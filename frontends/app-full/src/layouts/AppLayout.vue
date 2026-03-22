@@ -134,8 +134,8 @@ function isActive(name: string) {
       </div>
     </aside>
 
-    <!-- ── Main column ────────────────────────────────────────────────────── -->
-    <div class="flex flex-col flex-1 min-w-0">
+    <!-- ── Main column (`min-h-0` lets `flex-1` main shrink so nested pages scroll in WebView/flex) ── -->
+    <div class="flex flex-col flex-1 min-w-0 min-h-0">
 
       <!-- Backend offline banner -->
       <Transition
@@ -200,9 +200,15 @@ function isActive(name: string) {
         <span class="text-lg font-bold text-indigo-600 dark:text-indigo-400">rMoney</span>
       </header>
 
-      <!-- Page content -->
-      <main id="main-content" class="flex-1 overflow-y-auto" tabindex="-1">
-        <RouterView />
+      <!-- Page content: explicit bg + min-h-0 avoids an empty/black main area in Tauri flex layout -->
+      <main
+        id="main-content"
+        class="flex-1 min-h-0 overflow-y-auto bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100 outline-none"
+        tabindex="-1"
+      >
+        <div class="h-full min-h-0 w-full">
+          <RouterView />
+        </div>
       </main>
 
       <!-- ── Bottom nav (mobile) ────────────────────────────────────────── -->
