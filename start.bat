@@ -7,8 +7,12 @@ setlocal enabledelayedexpansion
 ::  Opens the backend and frontend in separate console windows.
 ::
 ::  Usage:
-::    start.bat            — backend from source (uvicorn)
-::    start.bat --exe      — backend from packaged dist\rMoney-backend.exe
+::    start.bat            — backend from source (uvicorn); version = backend\config.py APP_VERSION
+::    start.bat --exe      — backend from packaged dist\rMoney-backend.exe (version frozen at build time)
+::
+::  Sidebar "v…" comes from GET /health. If it shows an old version:
+::    - Close every "rMoney Backend" window; end tasks using port 8000; run start.bat again (no --exe).
+::    - Or rebuild dist\rMoney-backend.exe after bumping APP_VERSION, then use --exe.
 ::
 ::  Requirements:
 ::    backend\  — Python venv at backend\.venv\ with requirements installed
@@ -78,7 +82,7 @@ if %USE_EXE%==1 (
     start "rMoney Backend" cmd /k "color 0A && echo. && echo  rMoney Backend  [packaged] && echo  http://127.0.0.1:8000 && echo. && "%EXE_PATH%""
 ) else (
     echo  [1/2] Starting backend  ^(uvicorn from source^)
-    start "rMoney Backend" cmd /k "color 0A && cd /d "%BACKEND_SRC%" && echo. && echo  rMoney Backend  [source / uvicorn] && echo  http://127.0.0.1:8000 && echo  API docs: http://127.0.0.1:8000/docs && echo. && .venv\Scripts\uvicorn.exe main:app --host 127.0.0.1 --port 8000"
+    start "rMoney Backend" cmd /k "color 0A && cd /d "%BACKEND_SRC%" && echo. && echo  rMoney Backend  [source / uvicorn] && echo  http://127.0.0.1:8000 && echo  API docs: http://127.0.0.1:8000/docs && echo. && .venv\Scripts\python.exe print_app_version.py && echo. && .venv\Scripts\uvicorn.exe main:app --host 127.0.0.1 --port 8000"
 )
 
 :: Give the backend a few seconds to initialise before Tauri tries to connect.
