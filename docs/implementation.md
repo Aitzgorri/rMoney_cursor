@@ -447,14 +447,14 @@ The app uses an in-app notification approach — no code signing, no auto-instal
 
 ---
 
-## Phase 15 — First Release v1.0
+## Phase 15 — First Release v1.1
 
 **Status:** ⬜ Not started
 
-1. Merge `develop` → `release/1.0.0` branch
-2. Bump version numbers in backend and frontend to `1.0.0`
+1. Merge `develop` → `release/1.1.0` branch
+2. Bump version numbers in backend and frontend to `1.1.0`
 3. Final build of backend `.exe` and frontend installers
-4. Create git tag `v1.0.0` and merge to `main`
+4. Create git tag `v1.1.0` and merge to `main`
 5. Publish release with installer files attached
 
 ---
