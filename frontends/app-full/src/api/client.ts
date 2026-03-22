@@ -177,6 +177,8 @@ export interface EnvelopeOut {
   parent_id: number | null
   /** May be missing from older backends; UI falls back to `name`. */
   display_path?: string | null
+  /** Built-in: `undistributed_income` | `general_expenses`; user envelopes omit. */
+  system_role?: string | null
   created_at: string
   updated_at: string
 }

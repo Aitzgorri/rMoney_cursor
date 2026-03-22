@@ -367,9 +367,22 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
                   class="text-sm text-gray-700 dark:text-gray-300 min-w-0 flex-1 truncate"
                   :style="{ paddingLeft: `${depth * 14}px` }"
                 >{{ envelopeTreeSegment(env) }}</span>
-                <div class="flex gap-0.5 shrink-0">
+                <div class="flex gap-0.5 shrink-0 items-center">
                   <button type="button" :class="btnSecondary" :aria-label="`Edit envelope ${envelopeLabel(env)}`" @click="envModal = { open: true, item: env }"><Pencil class="w-3.5 h-3.5" /></button>
-                  <button type="button" :class="btnDanger" :aria-label="`Delete envelope ${envelopeLabel(env)}`" @click="requestDeleteEnvelope(env)"><Trash2 class="w-3.5 h-3.5" /></button>
+                  <button
+                    v-if="!env.system_role"
+                    type="button"
+                    :class="btnDanger"
+                    :aria-label="`Delete envelope ${envelopeLabel(env)}`"
+                    @click="requestDeleteEnvelope(env)"
+                  >
+                    <Trash2 class="w-3.5 h-3.5" />
+                  </button>
+                  <span
+                    v-else
+                    class="text-[10px] font-medium uppercase tracking-wide text-emerald-600/80 dark:text-emerald-400/80 px-1"
+                    title="Built-in envelope — cannot be deleted"
+                  >Built-in</span>
                 </div>
               </li>
             </ul>

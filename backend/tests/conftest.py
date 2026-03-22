@@ -13,6 +13,7 @@ from sqlalchemy.orm import sessionmaker
 import models  # noqa: F401 — registers all ORM models with Base
 from database import Base, get_db
 from main import app
+from services.default_envelopes import get_default_envelope_ids
 
 _TEST_DB_URL = "sqlite://"  # pure in-memory; discarded when the process exits
 
@@ -47,6 +48,8 @@ def db(test_engine):
 @pytest.fixture()
 def client(db):
     """TestClient wired to the isolated test database session."""
+    get_default_envelope_ids(db)
+    db.flush()
     app.dependency_overrides[get_db] = lambda: db
     with TestClient(app) as c:
         yield c

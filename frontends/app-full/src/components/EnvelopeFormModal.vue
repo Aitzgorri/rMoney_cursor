@@ -136,8 +136,11 @@ const { mutate, isPending } = useMutation({
         <form v-if="!saveSucceeded" class="space-y-4" @submit.prevent="mutate()">
           <div>
             <label for="env-parent" class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Parent (optional)</label>
+            <p v-if="item?.system_role" class="text-xs text-gray-500 dark:text-gray-400 mb-1">
+              Built-in envelopes stay at the top level.
+            </p>
             <select id="env-parent" v-model="parentIdStr"
-              :disabled="isPending"
+              :disabled="isPending || !!item?.system_role"
               class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-gray-900 dark:text-gray-100 disabled:opacity-60">
               <option value="">— Top level —</option>
               <option v-for="{ env, depth } in parentChoices" :key="env.id" :value="String(env.id)">

@@ -12,6 +12,7 @@ from schemas.envelopes import (
     EnvelopeOut,
     EnvelopeUpdate,
 )
+from services.default_envelopes import is_system_envelope
 from services.envelope_hierarchy import (
     descendant_envelope_ids,
     envelope_deletion_impact,
@@ -37,6 +38,7 @@ def _to_out(db: Session, envelope: Envelope) -> EnvelopeOut:
         name=envelope.name,
         parent_id=envelope.parent_id,
         display_path=envelope_display_path(db, envelope),
+        system_role=envelope.system_role,
         created_at=envelope.created_at,
         updated_at=envelope.updated_at,
     )
@@ -102,6 +104,11 @@ async def update_envelope(
             raise HTTPException(status_code=400, detail="Envelope name is required")
         envelope.name = new_name
     if "parent_id" in payload:
+        if is_system_envelope(envelope) and payload["parent_id"] is not None:
+            raise HTTPException(
+                status_code=400,
+                detail="System envelopes must stay at the top level",
+            )
         err = parent_assignment_error(
             db,
             envelope_id=envelope_id,
@@ -132,6 +139,11 @@ async def delete_envelope(
     db: Session = Depends(get_db),
 ) -> None:
     envelope = _get_or_404(envelope_id, db)
+    if is_system_envelope(envelope):
+        raise HTTPException(
+            status_code=409,
+            detail="System envelopes cannot be deleted",
+        )
     has_children = bool(descendant_envelope_ids(db, envelope_id))
     if has_children and not cascade_subenvelopes:
         raise HTTPException(

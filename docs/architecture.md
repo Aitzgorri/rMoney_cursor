@@ -133,7 +133,7 @@ The home screen is the first view after launch and provides an at-a-glance finan
 
 - **Net worth** — total assets minus liabilities, in base currency, with a trend spark line
 - **Recent transactions** — last 5–10 transactions with quick-add button
-- **Budget status** — current month's spending vs plan per envelope (progress bars); envelope labels use the full **hierarchy path** when envelopes are nested (e.g. `Home › Food`)
+- **Budget status** — current month's spending vs plan per envelope (progress bars); envelope labels use the full **hierarchy path** when envelopes are nested (e.g. `Home › Food`). Every stored transaction is tied to an envelope: if the user leaves envelope unset, the API assigns a **built-in** root envelope — **Undistributed income** (income) or **General expenses** (expense) — so reporting and budgets always bucket spending consistently
 - **Portfolio summary** — total portfolio value and day change in base currency
 - **Upcoming** — recurring transactions due soon and upcoming dividend pay dates
 - **Price update status** — timestamp of last successful price refresh; stale indicator if overdue
@@ -191,6 +191,7 @@ The backend requires a config file to bootstrap itself before the database is op
 - **Duplicate detection**: imported records are checked against existing records by date + amount + payee combination; likely duplicates are flagged for the user to confirm or skip before committing
 - **Validation**: rows with missing required fields or unparseable values are listed in an import summary report; the user may fix and retry or skip invalid rows
 - **Dry run**: the import always runs in preview mode first, showing a summary of what will be added, flagged, or skipped — the user confirms before data is written
+- **Default envelopes**: on confirmed import, any transaction row with no `envelope_id` is stored against the same **built-in** envelope as API-created transactions (**Undistributed income** / **General expenses** by type), matching `POST /transactions/` behaviour
 
 **Investment transactions (brokerage trade history)**
 
@@ -213,7 +214,7 @@ rMoney/
 │   ├── database.py                 # SQLAlchemy engine/session (WAL mode enabled)
 │   ├── models/                     # SQLAlchemy ORM models
 │   ├── routers/                    # FastAPI route modules (finance, investments, portfolios, export)
-│   ├── services/                   # Business logic (market data, backup, export, sync, envelope hierarchy helpers)
+│   ├── services/                   # Business logic (market data, backup, export, sync, envelope hierarchy, default system envelopes)
 │   ├── scheduler.py                # APScheduler jobs (prices, backup)
 │   ├── requirements.in             # Direct dependencies only (source of truth)
 │   ├── requirements.txt            # Auto-generated pinned dependencies (via pip-tools)
@@ -252,10 +253,10 @@ rMoney/
 | `settings` | Singleton table for user preferences: base_currency, locale, date format, theme |
 | `accounts` | Cash, bank accounts, wallets — name, type, currency |
 | `payees` | Payee directory — enables autocomplete on transaction entry and payee-level reporting |
-| `transactions` | Income/expense records: amount, currency, type (income/expense), date, account, category, envelope_id, payee_id, notes, recurrence_id (nullable) |
+| `transactions` | Income/expense records: amount, currency, type (income/expense), date, account, category, **envelope_id** (nullable in DB for legacy / `ON DELETE SET NULL`; **new writes and import** assign a default system envelope when null — see `envelopes`), payee_id, notes, recurrence_id (nullable) |
 | `recurrences` | Recurring transaction templates: frequency (daily/weekly/monthly/yearly), next_due_date, end_date |
 | `categories` | Income/expense categories |
-| `envelopes` | Budget envelopes — named groupings used to track spending against a plan. Optional **`parent_id`** (self-FK to `envelopes.id`, `ON DELETE RESTRICT` from child → parent) allows a tree; **`name` is unique per parent**. REST includes **`display_path`**. **Delete:** `GET /envelopes/{id}/deletion-impact` returns `{ envelopes: [{ id, display_path }] }` (self + descendants, sorted by path). **`DELETE /envelopes/{id}?cascade_subenvelopes=true`** removes the whole subtree in **post-order** (leaves first). Without that flag, **`DELETE` returns 409** if any sub-envelopes exist. **`transactions.envelope_id`** and **`plans.envelope_id`** use **`ON DELETE SET NULL`** — deleting envelopes clears those links but keeps rows |
+| `envelopes` | Budget envelopes — named groupings used to track spending against a plan. Optional **`parent_id`** (self-FK to `envelopes.id`, `ON DELETE RESTRICT` from child → parent) allows a tree; **`name` is unique per parent**. Optional **`system_role`** (`undistributed_income`, `general_expenses`) marks **built-in root** rows created at startup; they **cannot be deleted** and **cannot be nested under a parent**. REST includes **`display_path`** and **`system_role`** on output. **Delete:** `GET /envelopes/{id}/deletion-impact` returns `{ envelopes: [{ id, display_path }] }` (self + descendants, sorted by path). **`DELETE /envelopes/{id}?cascade_subenvelopes=true`** removes the whole subtree in **post-order** (leaves first). Without that flag, **`DELETE` returns 409** if any sub-envelopes exist. **`transactions.envelope_id`** and **`plans.envelope_id`** use **`ON DELETE SET NULL`** — deleting user envelopes clears those links but keeps rows (transactions may then show null until edited or backfilled) |
 | `plans` | Budget plans — two modes: **recurring** (repeats automatically per period) and **one-off** (single specific period). Fields: category, envelope_id, plan_type, period_type, amount, start_date, end_date |
 | `assets` | Stocks, crypto, fiat currency definitions: ticker, name, asset_type (stock/crypto/cash/other), exchange, currency |
 | `asset_prices` | Historical price snapshots (auto-updated by scheduler); includes `is_stale` flag and `last_updated` timestamp |

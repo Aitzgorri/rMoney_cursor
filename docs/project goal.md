@@ -6,6 +6,7 @@ App name: rMoney
 # USER FUNCTIONALITIES CONSIDERATIONS
 ## User shall be able to store income and expenses
 ## User shall be able to track each income or expense record at the level of where the transaction occurred (cash, specific bank account etc.), income or expense category and envelope
+## If the user does not assign an envelope, income is tracked under a built-in **Undistributed income** envelope and expenses under **General expenses**, so all activity remains bucketed for budgets and reports
 ## Envelopes may be organized hierarchically (e.g. parent envelope with sub-envelopes) so budgets and spending can be grouped at multiple levels
 ## Deleting a parent envelope shall remove its sub-envelopes; the user shall be shown exactly which envelopes will be deleted and must confirm before the deletion proceeds
 ## User shall be able to create plan for income or expense category at various time period levels (e.g. month, year etc.) and also plan for envelopes at various time period levels

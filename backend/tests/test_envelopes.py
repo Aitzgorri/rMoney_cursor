@@ -18,9 +18,10 @@ def test_list_envelopes_sorted_by_display_path(client: TestClient):
     client.post("/envelopes/", json={"name": "Alpha"})
     client.post("/envelopes/", json={"name": "Beta"})
     res = client.get("/envelopes/")
-    assert len(res.json()) == 2
-    names = [x["display_path"] for x in res.json()]
-    assert names == sorted(names, key=str.lower)
+    data = res.json()
+    user_paths = [x["display_path"] for x in data if x.get("system_role") is None]
+    assert len(user_paths) == 2
+    assert user_paths == sorted(user_paths, key=str.lower)
 
 
 def test_duplicate_root_envelope_returns_409(client: TestClient):
@@ -87,7 +88,9 @@ def test_delete_parent_with_cascade_removes_entire_subtree(client: TestClient):
     client.post("/envelopes/", json={"name": "C2", "parent_id": c1["id"]})
     res = client.delete(f"/envelopes/{p['id']}?cascade_subenvelopes=true")
     assert res.status_code == 204
-    assert client.get("/envelopes/").json() == []
+    remaining = client.get("/envelopes/").json()
+    assert len(remaining) == 2
+    assert all(x.get("system_role") is not None for x in remaining)
 
 
 def test_delete_leaf_without_cascade_ok(client: TestClient):
@@ -95,8 +98,9 @@ def test_delete_leaf_without_cascade_ok(client: TestClient):
     c = client.post("/envelopes/", json={"name": "Child", "parent_id": p["id"]}).json()
     assert client.delete(f"/envelopes/{c['id']}").status_code == 204
     remaining = client.get("/envelopes/").json()
-    assert len(remaining) == 1
-    assert remaining[0]["id"] == p["id"]
+    user = [x for x in remaining if x.get("system_role") is None]
+    assert len(user) == 1
+    assert user[0]["id"] == p["id"]
 
 
 def test_update_envelope(client: TestClient):
@@ -111,6 +115,21 @@ def test_delete_envelope(client: TestClient):
     eid = r.json()["id"]
     assert client.delete(f"/envelopes/{eid}").status_code == 204
     assert client.get(f"/envelopes/{eid}").status_code == 404
+
+
+def test_system_envelope_cannot_be_deleted(client: TestClient):
+    res = client.get("/envelopes/")
+    system = next(x for x in res.json() if x.get("system_role") == "general_expenses")
+    assert client.delete(f"/envelopes/{system['id']}").status_code == 409
+
+
+def test_system_envelope_must_stay_root(client: TestClient):
+    res = client.get("/envelopes/")
+    system = next(x for x in res.json() if x.get("system_role") == "undistributed_income")
+    p = client.post("/envelopes/", json={"name": "RegularRoot"}).json()
+    r = client.patch(f"/envelopes/{system['id']}", json={"parent_id": p["id"]})
+    assert r.status_code == 400
+    assert "top level" in r.json()["detail"].lower()
 
 
 def test_get_nonexistent_envelope_returns_404(client: TestClient):

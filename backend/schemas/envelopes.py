@@ -20,6 +20,8 @@ class EnvelopeOut(BaseModel):
     name: str
     parent_id: int | None
     display_path: str
+    #: ``undistributed_income`` / ``general_expenses`` for built-in envelopes; else ``None``.
+    system_role: str | None = None
     created_at: datetime
     updated_at: datetime
 

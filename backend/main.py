@@ -142,6 +142,27 @@ def _run_migrations() -> None:
     log.info("migrations_applied")
 
 
+def _ensure_default_envelopes_db() -> None:
+    """Create system envelope rows and backfill NULL transaction envelope_id (Phase 15)."""
+    from database import SessionLocal
+    from services.default_envelopes import (
+        backfill_null_transaction_envelopes,
+        get_default_envelope_ids,
+    )
+
+    db = SessionLocal()
+    try:
+        get_default_envelope_ids(db)
+        backfill_null_transaction_envelopes(db)
+        db.commit()
+        log.info("default_envelopes_ready")
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
 # ---------------------------------------------------------------------------
 # Lifespan — scheduler start / stop
 # ---------------------------------------------------------------------------
@@ -150,6 +171,7 @@ def _run_migrations() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     _run_migrations()
+    _ensure_default_envelopes_db()
 
     scheduler = AsyncIOScheduler()
     scheduler.add_job(

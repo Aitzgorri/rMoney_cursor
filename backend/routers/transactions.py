@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from models.finance import Account, Transaction, TransactionType
+from services.default_envelopes import resolve_transaction_envelope_id
 from schemas.transactions import (
     TransactionCreate,
     TransactionListOut,
@@ -70,7 +71,11 @@ async def create_transaction(
     if db.get(Account, data.account_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
 
-    tx = Transaction(**data.model_dump())
+    payload = data.model_dump()
+    payload["envelope_id"] = resolve_transaction_envelope_id(
+        db, data.type, payload.get("envelope_id")
+    )
+    tx = Transaction(**payload)
     db.add(tx)
     db.commit()
     db.refresh(tx)
@@ -97,6 +102,11 @@ async def update_transaction(
 
     for field, value in updates.items():
         setattr(tx, field, value)
+
+    merged_type = updates.get("type", tx.type)
+    if tx.envelope_id is None:
+        tx.envelope_id = resolve_transaction_envelope_id(db, merged_type, None)
+
     db.commit()
     db.refresh(tx)
     return tx

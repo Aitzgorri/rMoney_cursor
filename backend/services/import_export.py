@@ -21,6 +21,7 @@ from decimal import Decimal, InvalidOperation
 import structlog
 
 from models.finance import Transaction
+from services.default_envelopes import resolve_transaction_envelope_id
 from schemas.import_export import (
     CsvColumnMapping,
     ImportConfirmIn,
@@ -263,7 +264,11 @@ def confirm_import(transactions: list[TransactionCreate], db) -> ImportResultOut
         if is_duplicate(tx, db):
             skipped += 1
             continue
-        db.add(Transaction(**tx.model_dump()))
+        row = tx.model_dump()
+        row["envelope_id"] = resolve_transaction_envelope_id(
+            db, tx.type, row.get("envelope_id")
+        )
+        db.add(Transaction(**row))
         inserted += 1
 
     if inserted:

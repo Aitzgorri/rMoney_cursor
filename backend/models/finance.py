@@ -134,6 +134,12 @@ class Envelope(TimestampMixin, Base):
             unique=True,
             sqlite_where=text("parent_id IS NOT NULL"),
         ),
+        Index(
+            "ix_envelopes_system_role",
+            "system_role",
+            unique=True,
+            sqlite_where=text("system_role IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -141,6 +147,8 @@ class Envelope(TimestampMixin, Base):
     parent_id: Mapped[int | None] = mapped_column(
         ForeignKey("envelopes.id", ondelete="RESTRICT"), nullable=True
     )
+    #: Reserved roles: ``undistributed_income``, ``general_expenses`` — user envelopes use ``None``.
+    system_role: Mapped[str | None] = mapped_column(String(40), nullable=True)
 
     parent: Mapped[Envelope | None] = relationship(
         remote_side=[id],

@@ -23,6 +23,25 @@ def test_create_and_get_transaction(client: TestClient, account_id: int):
     assert client.get(f"/transactions/{tid}").json()["notes"] == "Lunch"
 
 
+def test_create_expense_without_envelope_uses_general_expenses(client: TestClient, account_id: int):
+    res = client.post("/transactions/", json=_tx(account_id, envelope_id=None))
+    assert res.status_code == 201
+    body = res.json()
+    envs = {e["id"]: e for e in client.get("/envelopes/").json()}
+    assert envs[body["envelope_id"]]["system_role"] == "general_expenses"
+
+
+def test_create_income_without_envelope_uses_undistributed_income(client: TestClient, account_id: int):
+    res = client.post(
+        "/transactions/",
+        json=_tx(account_id, type="income", amount="100.00", envelope_id=None),
+    )
+    assert res.status_code == 201
+    body = res.json()
+    envs = {e["id"]: e for e in client.get("/envelopes/").json()}
+    assert envs[body["envelope_id"]]["system_role"] == "undistributed_income"
+
+
 def test_create_transaction_invalid_account(client: TestClient):
     res = client.post("/transactions/", json=_tx(99999))
     assert res.status_code == 404

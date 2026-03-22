@@ -134,13 +134,13 @@ def test_recent_transactions_include_related_names(client: TestClient):
     assert tx["notes"] == "Weekly shopping"
 
 
-def test_recent_transactions_no_related_names_null(client: TestClient):
+def test_recent_transactions_default_envelope_when_unspecified(client: TestClient):
     acc = _make_account(client)
     _make_transaction(client, acc["id"], "10.00", "income")
 
     tx = client.get("/dashboard/").json()["recent_transactions"][0]
     assert tx["category_name"] is None
-    assert tx["envelope_name"] is None
+    assert tx["envelope_name"] == "Undistributed income"
     assert tx["payee_name"] is None
 
 
