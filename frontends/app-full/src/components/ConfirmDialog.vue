@@ -36,7 +36,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown))
         <h3 id="confirm-dialog-title" class="text-base font-bold text-gray-900 dark:text-gray-100">
           {{ title ?? 'Are you sure?' }}
         </h3>
-        <p id="confirm-dialog-desc" class="text-sm text-gray-500 dark:text-gray-400">
+        <p id="confirm-dialog-desc" class="text-sm text-gray-500 dark:text-gray-400 whitespace-pre-line">
           {{ message ?? 'This action cannot be undone.' }}
         </p>
         <div class="flex gap-3 pt-1">

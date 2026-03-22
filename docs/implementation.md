@@ -40,7 +40,7 @@ These are the only tools that must be installed globally on your computer. Every
 
 | Tool | Notes |
 |---|---|
-| **Android Studio + Android SDK** | Only required when building the Android `.apk`. Large install — defer until Phase 16 |
+| **Android Studio + Android SDK** | Only required when building the Android `.apk`. Large install — defer until Phase 17 |
 
 ### Verify your setup
 
@@ -205,7 +205,7 @@ This phase is about learning the toolchain, not building features.
 1. Implement routers and Pydantic schemas for:
    - Accounts
    - Payees
-   - Categories and envelopes
+   - Categories and envelopes (`/envelopes` CRUD; hierarchy + deletion preview/cascade in Phase 15 — see Phase 15)
    - Transactions (create, read, update, delete, list with filters)
    - Recurrences (recurring transaction templates)
 2. Implement budget plans router (recurring and one-off modes)
@@ -327,6 +327,7 @@ This phase is about learning the toolchain, not building features.
 
 **Implemented:**
 - `GET /dashboard/` — single endpoint returning all dashboard data: account balances (income − expense aggregated in SQL), last 10 transactions with joined names, envelope budget status (planned vs spent this month), upcoming recurrences (next 14 days)
+- `RecentTransactionOut.envelope_name` / `EnvelopeBudgetOut.envelope_name` use the envelope **display path** (e.g. `Home › Utilities`) when envelopes are nested — see Phase 15 / `services/envelope_hierarchy.py`
 - `schemas/dashboard.py` — `AccountBalanceOut`, `RecentTransactionOut`, `EnvelopeBudgetOut`, `UpcomingRecurrenceOut`, `DashboardOut`
 - 18 new backend tests (154 total, all passing)
 - `src/api/client.ts` — typed `apiGet` / `apiPost` helpers + all domain interfaces
@@ -350,22 +351,22 @@ This phase is about learning the toolchain, not building features.
 7. Budget vs actual report view
 
 **Implemented:**
-- `src/api/client.ts` — added `apiPatch`, `apiDelete` helpers; added `TransactionListOut`, `CategoryOut`, `EnvelopeOut`, `PayeeOut`, `RecurrenceOut`, `PlanOut` interfaces; added `recurrence_id` field to `TransactionCreate`
+- `src/api/client.ts` — added `apiPatch`, `apiDelete` helpers; added `TransactionListOut`, `CategoryOut`, `EnvelopeOut` (`parent_id`, `display_path`), `PayeeOut`, `RecurrenceOut`, `PlanOut` interfaces; added `recurrence_id` field to `TransactionCreate`
 - `src/components/ConfirmDialog.vue` — reusable animated confirm/delete dialog
-- `src/components/TransactionFormModal.vue` — full create/edit form: income/expense toggle, amount + currency auto-fill from account, account select, date, payee datalist autocomplete (creates new payee on-the-fly if name not found), category (filtered by transaction type), envelope, notes, recurrence link; posts via `useMutation` and invalidates `transactions` + `dashboard` caches
+- `src/components/TransactionFormModal.vue` — full create/edit form: income/expense toggle, amount + currency auto-fill from account, account select, date, payee datalist autocomplete (creates new payee on-the-fly if name not found), category (filtered by transaction type), envelope picker (sorted by `display_path`), notes, recurrence link; posts via `useMutation` and invalidates `transactions` + `dashboard` caches
 - `src/components/AccountFormModal.vue` — create/edit account: name, type (bank/cash/credit/savings/investment/other), 3-letter currency, description
 - `src/components/CategoryFormModal.vue` — create/edit category: name, income/expense type toggle
-- `src/components/EnvelopeFormModal.vue` — create/edit envelope: name only
+- `src/components/EnvelopeFormModal.vue` — create/edit envelope: optional **parent** (top-level or any non-descendant envelope) + **name**; receives full `envelopes` list from Finance page
 - `src/components/RecurrenceFormModal.vue` — create/edit recurrence: frequency (daily/weekly/monthly/yearly), next due date, optional end date
-- `src/components/PlanFormModal.vue` — create/edit budget plan: name, recurring/one-off toggle, period (week/month/quarter/year), amount, optional envelope & category, start/end dates
+- `src/components/PlanFormModal.vue` — create/edit budget plan: name, recurring/one-off toggle, period (week/month/quarter/year), amount, optional envelope (sorted by `display_path`) & category, start/end dates
 - `src/pages/FinancePage.vue` — full 4-tab implementation:
   - **Transactions**: search by notes, filter by type/account/date range, paginated table (20/page with prev/next), edit/delete per row
   - **Accounts**: table with type/currency/active-status toggle (enable/disable without delete), edit/delete
-  - **Categories & Envelopes**: side-by-side lists with add/edit/delete, category colour-coded by type
+  - **Categories & Envelopes**: side-by-side lists with add/edit/delete, category colour-coded by type; **envelopes** shown in tree order with `display_path` (nested: `Parent › Child`); envelope **delete** previews the full subtree via the API and requires confirmation listing every path
   - **Recurring**: table of recurrences with frequency/next-due/end-date, edit/delete
 - `src/pages/BudgetPage.vue` — full 2-tab implementation:
-  - **Plans**: plans grouped by envelope, showing type/period/amount/start date; add/edit/delete
-  - **vs Actual**: current-month envelope budget table — planned, spent, remaining, % progress bar (green/amber/red); totals row at the bottom
+  - **Plans**: plans grouped by envelope **display path**, showing type/period/amount/start date; add/edit/delete
+  - **vs Actual**: current-month envelope budget table — planned, spent, remaining, % progress bar (green/amber/red); envelope column uses **display path**; totals row at the bottom
 
 ---
 
@@ -447,7 +448,53 @@ The app uses an in-app notification approach — no code signing, no auto-instal
 
 ---
 
-## Phase 15 — First Release v1.1
+## Phase 15 — Enhancements
+
+**Status:** 🔄 In progress
+
+**Goal**: Specify needed features in detail
+
+**Assumptions**: Work on these requests in branch "features"
+
+1. ✅ **Hierarchical envelopes** — implemented as below.
+
+**Behaviour**
+
+- Each envelope may have an optional **parent** (`parent_id` → `envelopes.id`). Names are unique **per parent** (roots: unique among top-level; children: unique among siblings).
+- **Deleting a parent removes its whole subtree** (all descendant envelopes). The UI must **confirm** after showing which envelopes will be deleted (`display_path` list). Leaf envelopes delete with a simple confirm.
+- API `GET/POST/PATCH /envelopes` responses include `parent_id` and computed **`display_path`**. List order is by `display_path` (case-insensitive). PATCH accepts `parent_id: null` to move an envelope to the top level.
+- **`GET /envelopes/{id}/deletion-impact`** — returns `{ envelopes: [{ id, display_path }] }` for the envelope and every descendant (sorted by path) so the client can build the confirmation message.
+- **`DELETE /envelopes/{id}`** — allowed for a **leaf** only. If the envelope has sub-envelopes, returns **409** unless **`?cascade_subenvelopes=true`**, in which case the backend deletes the subtree in leaf-first order (FK-safe). Transactions/plans keep amounts; `envelope_id` is cleared per existing FK rules.
+- Dashboard `envelope_name` fields use the same display path for recent transactions and budget rows.
+
+**Backend**
+
+- `models/finance.py` — `Envelope.parent_id`, `parent` / `children` relationships; partial unique indexes on SQLite (root name; parent+name for children).
+- `schemas/envelopes.py` — `EnvelopeCreate` / `EnvelopeUpdate` / `EnvelopeOut`; `EnvelopeDeletionItem` / `EnvelopeDeletionImpactOut` for the deletion preview.
+- `routers/envelopes.py` — validation, cycle prevention, deletion-impact endpoint, cascade delete query param.
+- `services/envelope_hierarchy.py` — `envelope_display_path`, descendants, subtree IDs, **post-order delete order**, deletion-impact list.
+- `routers/dashboard.py` — uses `envelope_display_path` for joined names.
+- Alembic: `alembic/versions/a1b2c3d4e5f6_envelope_parent_hierarchy.py` (existing DBs: `alembic upgrade head`).
+
+**Frontend**
+
+- `src/api/client.ts` — `EnvelopeOut` (`parent_id`, `display_path`); `EnvelopeDeletionImpactOut` / `EnvelopeDeletionItem` for `GET …/deletion-impact`.
+- `src/utils/envelopes.ts` — tree flattening, parent options (excludes self and descendants when editing).
+- `FinancePage.vue` — envelopes list + transaction column; **`requestDeleteEnvelope`**: loads `deletion-impact`, opens **`ConfirmDialog`** with a bullet list when multiple envelopes; confirms then **`DELETE`** with `?cascade_subenvelopes=true` only when the subtree has more than one envelope (leaf = plain delete).
+- `ConfirmDialog.vue` — optional **`title`** prop; message uses **`whitespace-pre-line`** so multi-line deletion lists render correctly.
+- `EnvelopeFormModal.vue`, `TransactionFormModal.vue`, `PlanFormModal.vue`, `BudgetPage.vue` (plan groups) — as before (`display_path`, parent picker, etc.).
+- E2E: `tests/e2e/fixtures/api-mocks.ts` — `GET …/envelopes/*/deletion-impact` returns `{ envelopes: [...] }`; list `GET /envelopes/` still returns `MOCK_ENVELOPES`.
+- Tests: `backend/tests/test_envelopes.py` — `deletion-impact`, delete without vs with `cascade_subenvelopes`, subtree removal, leaf delete.
+
+2. Establish default envelopes
+   2.1. Undistributed income - any income without specified envelope is tracked here
+   2.2. General expenses - any expense without specified envelope is tracked here
+3. Verify whether any transaction category heading shows category or envelope. If it is called category it shall show category, not envelope
+4. In Dashboard page align the new transaction modal to have same form as the modal in Finance page
+
+---
+
+## Phase 16 — First Release v1.1
 
 **Status:** ⬜ Not started
 

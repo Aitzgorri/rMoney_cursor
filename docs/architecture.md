@@ -133,7 +133,7 @@ The home screen is the first view after launch and provides an at-a-glance finan
 
 - **Net worth** — total assets minus liabilities, in base currency, with a trend spark line
 - **Recent transactions** — last 5–10 transactions with quick-add button
-- **Budget status** — current month's spending vs plan per envelope (progress bars)
+- **Budget status** — current month's spending vs plan per envelope (progress bars); envelope labels use the full **hierarchy path** when envelopes are nested (e.g. `Home › Food`)
 - **Portfolio summary** — total portfolio value and day change in base currency
 - **Upcoming** — recurring transactions due soon and upcoming dividend pay dates
 - **Price update status** — timestamp of last successful price refresh; stale indicator if overdue
@@ -213,7 +213,7 @@ rMoney/
 │   ├── database.py                 # SQLAlchemy engine/session (WAL mode enabled)
 │   ├── models/                     # SQLAlchemy ORM models
 │   ├── routers/                    # FastAPI route modules (finance, investments, portfolios, export)
-│   ├── services/                   # Business logic (market data, backup, export, sync)
+│   ├── services/                   # Business logic (market data, backup, export, sync, envelope hierarchy helpers)
 │   ├── scheduler.py                # APScheduler jobs (prices, backup)
 │   ├── requirements.in             # Direct dependencies only (source of truth)
 │   ├── requirements.txt            # Auto-generated pinned dependencies (via pip-tools)
@@ -255,7 +255,7 @@ rMoney/
 | `transactions` | Income/expense records: amount, currency, type (income/expense), date, account, category, envelope_id, payee_id, notes, recurrence_id (nullable) |
 | `recurrences` | Recurring transaction templates: frequency (daily/weekly/monthly/yearly), next_due_date, end_date |
 | `categories` | Income/expense categories |
-| `envelopes` | Budget envelopes — named groupings used to track spending against a plan |
+| `envelopes` | Budget envelopes — named groupings used to track spending against a plan. Optional **`parent_id`** (self-FK to `envelopes.id`, `ON DELETE RESTRICT` from child → parent) allows a tree; **`name` is unique per parent**. REST includes **`display_path`**. **Delete:** `GET /envelopes/{id}/deletion-impact` returns `{ envelopes: [{ id, display_path }] }` (self + descendants, sorted by path). **`DELETE /envelopes/{id}?cascade_subenvelopes=true`** removes the whole subtree in **post-order** (leaves first). Without that flag, **`DELETE` returns 409** if any sub-envelopes exist. **`transactions.envelope_id`** and **`plans.envelope_id`** use **`ON DELETE SET NULL`** — deleting envelopes clears those links but keeps rows |
 | `plans` | Budget plans — two modes: **recurring** (repeats automatically per period) and **one-off** (single specific period). Fields: category, envelope_id, plan_type, period_type, amount, start_date, end_date |
 | `assets` | Stocks, crypto, fiat currency definitions: ticker, name, asset_type (stock/crypto/cash/other), exchange, currency |
 | `asset_prices` | Historical price snapshots (auto-updated by scheduler); includes `is_stale` flag and `last_updated` timestamp |

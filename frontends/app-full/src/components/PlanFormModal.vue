@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, watch, computed } from 'vue'
 import { X } from 'lucide-vue-next'
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import { apiPost, apiPatch, type PlanOut, type EnvelopeOut, type CategoryOut } from '@/api/client'
@@ -26,6 +26,12 @@ const form = ref({
   start_date: today,
   end_date: '',
 })
+
+const envelopesSorted = computed(() =>
+  [...props.envelopes].sort((a, b) =>
+    a.display_path.localeCompare(b.display_path, undefined, { sensitivity: 'base' }),
+  ),
+)
 
 watch(() => props.open, (v) => {
   if (!v) return
@@ -89,7 +95,7 @@ const inputClass = 'w-full rounded-xl border border-gray-200 dark:border-gray-70
             <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Envelope <span class="normal-case font-normal">(optional)</span></label>
             <select v-model="form.envelope_id" :class="inputClass">
               <option :value="null">— none —</option>
-              <option v-for="e in envelopes" :key="e.id" :value="e.id">{{ e.name }}</option>
+              <option v-for="e in envelopesSorted" :key="e.id" :value="e.id">{{ e.display_path }}</option>
             </select>
           </div>
 

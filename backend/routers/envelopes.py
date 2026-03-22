@@ -1,11 +1,24 @@
 import structlog
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from database import get_db
 from models.finance import Envelope
-from schemas.envelopes import EnvelopeCreate, EnvelopeOut, EnvelopeUpdate
+from schemas.envelopes import (
+    EnvelopeCreate,
+    EnvelopeDeletionImpactOut,
+    EnvelopeDeletionItem,
+    EnvelopeOut,
+    EnvelopeUpdate,
+)
+from services.envelope_hierarchy import (
+    descendant_envelope_ids,
+    envelope_deletion_impact,
+    envelope_display_path,
+    envelope_subtree_delete_order,
+    parent_assignment_error,
+)
 
 log = structlog.get_logger()
 router = APIRouter(prefix="/envelopes", tags=["envelopes"])
@@ -18,49 +31,121 @@ def _get_or_404(envelope_id: int, db: Session) -> Envelope:
     return envelope
 
 
+def _to_out(db: Session, envelope: Envelope) -> EnvelopeOut:
+    return EnvelopeOut(
+        id=envelope.id,
+        name=envelope.name,
+        parent_id=envelope.parent_id,
+        display_path=envelope_display_path(db, envelope),
+        created_at=envelope.created_at,
+        updated_at=envelope.updated_at,
+    )
+
+
 @router.get("/", response_model=list[EnvelopeOut])
-async def list_envelopes(db: Session = Depends(get_db)) -> list[Envelope]:
-    return db.query(Envelope).order_by(Envelope.name).all()
+async def list_envelopes(db: Session = Depends(get_db)) -> list[EnvelopeOut]:
+    rows = db.query(Envelope).all()
+    outs = [_to_out(db, e) for e in rows]
+    outs.sort(key=lambda o: o.display_path.lower())
+    return outs
 
 
 @router.post("/", response_model=EnvelopeOut, status_code=201)
 async def create_envelope(
     data: EnvelopeCreate, db: Session = Depends(get_db)
-) -> Envelope:
-    envelope = Envelope(**data.model_dump())
+) -> EnvelopeOut:
+    name = data.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Envelope name is required")
+    err = parent_assignment_error(db, envelope_id=None, parent_id=data.parent_id)
+    if err:
+        raise HTTPException(status_code=400, detail=err)
+    envelope = Envelope(name=name, parent_id=data.parent_id)
     db.add(envelope)
     try:
         db.commit()
         db.refresh(envelope)
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="An envelope with that name already exists")
-    return envelope
+        raise HTTPException(
+            status_code=409,
+            detail="An envelope with that name already exists under the same parent",
+        )
+    return _to_out(db, envelope)
+
+
+@router.get("/{envelope_id}/deletion-impact", response_model=EnvelopeDeletionImpactOut)
+async def envelope_deletion_impact_endpoint(
+    envelope_id: int, db: Session = Depends(get_db)
+) -> EnvelopeDeletionImpactOut:
+    _get_or_404(envelope_id, db)
+    rows = envelope_deletion_impact(db, envelope_id)
+    return EnvelopeDeletionImpactOut(
+        envelopes=[EnvelopeDeletionItem(id=i, display_path=p) for i, p in rows],
+    )
 
 
 @router.get("/{envelope_id}", response_model=EnvelopeOut)
-async def get_envelope(envelope_id: int, db: Session = Depends(get_db)) -> Envelope:
-    return _get_or_404(envelope_id, db)
+async def get_envelope(envelope_id: int, db: Session = Depends(get_db)) -> EnvelopeOut:
+    return _to_out(db, _get_or_404(envelope_id, db))
 
 
 @router.patch("/{envelope_id}", response_model=EnvelopeOut)
 async def update_envelope(
     envelope_id: int, data: EnvelopeUpdate, db: Session = Depends(get_db)
-) -> Envelope:
+) -> EnvelopeOut:
     envelope = _get_or_404(envelope_id, db)
-    for field, value in data.model_dump(exclude_unset=True).items():
-        setattr(envelope, field, value)
+    payload = data.model_dump(exclude_unset=True)
+    if "name" in payload and payload["name"] is not None:
+        new_name = payload["name"].strip()
+        if not new_name:
+            raise HTTPException(status_code=400, detail="Envelope name is required")
+        envelope.name = new_name
+    if "parent_id" in payload:
+        err = parent_assignment_error(
+            db,
+            envelope_id=envelope_id,
+            parent_id=payload["parent_id"],
+        )
+        if err:
+            raise HTTPException(status_code=400, detail=err)
+        envelope.parent_id = payload["parent_id"]
     try:
         db.commit()
         db.refresh(envelope)
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="An envelope with that name already exists")
-    return envelope
+        raise HTTPException(
+            status_code=409,
+            detail="An envelope with that name already exists under the same parent",
+        )
+    return _to_out(db, envelope)
 
 
 @router.delete("/{envelope_id}", status_code=204)
-async def delete_envelope(envelope_id: int, db: Session = Depends(get_db)) -> None:
+async def delete_envelope(
+    envelope_id: int,
+    cascade_subenvelopes: bool = Query(
+        default=False,
+        description="Required when the envelope has children; deletes the whole subtree.",
+    ),
+    db: Session = Depends(get_db),
+) -> None:
     envelope = _get_or_404(envelope_id, db)
-    db.delete(envelope)
+    has_children = bool(descendant_envelope_ids(db, envelope_id))
+    if has_children and not cascade_subenvelopes:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "This envelope has sub-envelopes. Use GET /envelopes/{id}/deletion-impact "
+                "to list them, confirm with the user, then DELETE with "
+                "cascade_subenvelopes=true."
+            ),
+        )
+    order = envelope_subtree_delete_order(db, envelope_id)
+    for eid in order:
+        row = db.get(Envelope, eid)
+        if row is not None:
+            db.delete(row)
     db.commit()
+    log.info("envelopes_deleted_subtree", root_id=envelope_id, count=len(order))

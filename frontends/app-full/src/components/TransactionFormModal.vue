@@ -44,6 +44,12 @@ const filteredCategories = computed(() =>
   props.categories.filter(c => c.type === form.value.type),
 )
 
+const envelopesSorted = computed(() =>
+  [...props.envelopes].sort((a, b) =>
+    a.display_path.localeCompare(b.display_path, undefined, { sensitivity: 'base' }),
+  ),
+)
+
 watch(() => props.open, (v) => {
   if (!v) return
   errorMsg.value = ''
@@ -193,7 +199,7 @@ const inputClass = 'w-full rounded-xl border border-gray-200 dark:border-gray-70
               <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Envelope</label>
               <select v-model="form.envelope_id" :class="inputClass">
                 <option :value="null">— none —</option>
-                <option v-for="e in envelopes" :key="e.id" :value="e.id">{{ e.name }}</option>
+                <option v-for="e in envelopesSorted" :key="e.id" :value="e.id">{{ e.display_path }}</option>
               </select>
             </div>
           </div>

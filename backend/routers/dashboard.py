@@ -32,6 +32,7 @@ from schemas.dashboard import (
     RecentTransactionOut,
     UpcomingRecurrenceOut,
 )
+from services.envelope_hierarchy import envelope_display_path
 
 log = structlog.get_logger()
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
@@ -108,7 +109,9 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
             notes=tx.notes,
             account_name=tx.account.name,
             category_name=tx.category.name if tx.category else None,
-            envelope_name=tx.envelope.name if tx.envelope else None,
+            envelope_name=envelope_display_path(db, tx.envelope)
+            if tx.envelope
+            else None,
             payee_name=tx.payee.name if tx.payee else None,
         )
         for tx in recent_txs
@@ -164,7 +167,7 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
         envelope_budgets.append(
             EnvelopeBudgetOut(
                 envelope_id=env_id,
-                envelope_name=envelope.name,
+                envelope_name=envelope_display_path(db, envelope),
                 planned=planned,
                 spent=spent,
                 percent_used=round(percent, 1),

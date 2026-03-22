@@ -107,7 +107,7 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
             class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden">
             <div class="px-5 py-3 border-b border-gray-50 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30">
               <p class="text-sm font-semibold text-gray-700 dark:text-gray-300">
-                {{ group.envelope ? group.envelope.name : 'No envelope' }}
+                {{ group.envelope ? group.envelope.display_path : 'No envelope' }}
               </p>
             </div>
             <table class="w-full text-sm">

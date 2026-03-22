@@ -174,8 +174,20 @@ export interface CategoryOut {
 export interface EnvelopeOut {
   id: number
   name: string
+  parent_id: number | null
+  display_path: string
   created_at: string
   updated_at: string
+}
+
+export interface EnvelopeDeletionItem {
+  id: number
+  display_path: string
+}
+
+/** Result of GET /envelopes/{id}/deletion-impact */
+export interface EnvelopeDeletionImpactOut {
+  envelopes: EnvelopeDeletionItem[]
 }
 
 export interface PayeeOut {

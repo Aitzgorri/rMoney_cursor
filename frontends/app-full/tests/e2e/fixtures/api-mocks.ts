@@ -80,8 +80,22 @@ export const MOCK_CATEGORIES = [
 ]
 
 export const MOCK_ENVELOPES = [
-  { id: 1, name: 'Food' },
-  { id: 2, name: 'Transport' },
+  {
+    id: 1,
+    name: 'Food',
+    parent_id: null,
+    display_path: 'Food',
+    created_at: '2025-01-01T00:00:00',
+    updated_at: '2025-01-01T00:00:00',
+  },
+  {
+    id: 2,
+    name: 'Transport',
+    parent_id: null,
+    display_path: 'Transport',
+    created_at: '2025-01-01T00:00:00',
+    updated_at: '2025-01-01T00:00:00',
+  },
 ]
 
 export const MOCK_RECURRENCES: unknown[] = []
@@ -132,8 +146,21 @@ export async function mockApi(page: Page, options: {
   await page.route(`${BASE}/categories/**`, route =>
     route.fulfill({ json: MOCK_CATEGORIES }))
 
-  await page.route(`${BASE}/envelopes/**`, route =>
-    route.fulfill({ json: MOCK_ENVELOPES }))
+  await page.route(`${BASE}/envelopes/**`, route => {
+    const url = route.request().url()
+    const method = route.request().method()
+    if (method === 'GET' && url.includes('/deletion-impact')) {
+      return route.fulfill({
+        json: {
+          envelopes: MOCK_ENVELOPES.map(e => ({
+            id: e.id,
+            display_path: e.display_path,
+          })),
+        },
+      })
+    }
+    return route.fulfill({ json: MOCK_ENVELOPES })
+  })
 
   await page.route(`${BASE}/recurrences/**`, route =>
     route.fulfill({ json: MOCK_RECURRENCES }))

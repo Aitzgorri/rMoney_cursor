@@ -2,7 +2,8 @@
 import { ref, computed } from 'vue'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { Wallet, Building2, Tag, Repeat, Plus, Pencil, Trash2, ToggleLeft, ToggleRight, Search, ChevronLeft, ChevronRight } from 'lucide-vue-next'
-import { apiGet, apiPatch, apiDelete, type AccountOut, type CategoryOut, type EnvelopeOut, type PayeeOut, type RecurrenceOut, type TransactionOut, type TransactionListOut } from '@/api/client'
+import { apiGet, apiPatch, apiDelete, type AccountOut, type CategoryOut, type EnvelopeOut, type EnvelopeDeletionImpactOut, type PayeeOut, type RecurrenceOut, type TransactionOut, type TransactionListOut } from '@/api/client'
+import { flattenEnvelopesTree } from '@/utils/envelopes'
 import TransactionFormModal from '@/components/TransactionFormModal.vue'
 import AccountFormModal from '@/components/AccountFormModal.vue'
 import CategoryFormModal from '@/components/CategoryFormModal.vue'
@@ -69,12 +70,16 @@ type ModalState<T> = { open: boolean; item: T | null }
 const txModal   = ref<ModalState<TransactionOut>>({ open: false, item: null })
 const accModal  = ref<ModalState<AccountOut>>({ open: false, item: null })
 const catModal  = ref<ModalState<CategoryOut>>({ open: false, item: null })
-const envModal  = ref<ModalState<{ id: number; name: string; created_at: string; updated_at: string }>>({ open: false, item: null })
+const envModal  = ref<ModalState<EnvelopeOut>>({ open: false, item: null })
 const recModal  = ref<ModalState<RecurrenceOut>>({ open: false, item: null })
-const confirm   = ref({ open: false, message: '', onConfirm: () => {} })
+const confirm   = ref<{ open: boolean; message: string; title?: string; onConfirm: () => void }>({
+  open: false,
+  message: '',
+  onConfirm: () => {},
+})
 
-function openConfirm(message: string, action: () => void) {
-  confirm.value = { open: true, message, onConfirm: action }
+function openConfirm(message: string, action: () => void, title?: string) {
+  confirm.value = { open: true, message, onConfirm: action, title }
 }
 function runConfirm() { confirm.value.onConfirm(); confirm.value.open = false }
 
@@ -82,7 +87,31 @@ function runConfirm() { confirm.value.onConfirm(); confirm.value.open = false }
 const delTx  = useMutation({ mutationFn: (id: number) => apiDelete(`/transactions/${id}`),   onSuccess: () => { qc.invalidateQueries({ queryKey: ['transactions'] }); qc.invalidateQueries({ queryKey: ['dashboard'] }) } })
 const delAcc = useMutation({ mutationFn: (id: number) => apiDelete(`/accounts/${id}`),       onSuccess: () => { qc.invalidateQueries({ queryKey: ['accounts'] }) } })
 const delCat = useMutation({ mutationFn: (id: number) => apiDelete(`/categories/${id}`),     onSuccess: () => { qc.invalidateQueries({ queryKey: ['categories'] }) } })
-const delEnv = useMutation({ mutationFn: (id: number) => apiDelete(`/envelopes/${id}`),      onSuccess: () => { qc.invalidateQueries({ queryKey: ['envelopes'] }) } })
+const delEnv = useMutation({
+  mutationFn: ({ id, cascade }: { id: number; cascade: boolean }) =>
+    apiDelete(cascade ? `/envelopes/${id}?cascade_subenvelopes=true` : `/envelopes/${id}`),
+  onSuccess: () => {
+    qc.invalidateQueries({ queryKey: ['envelopes'] })
+    qc.invalidateQueries({ queryKey: ['dashboard'] })
+    qc.invalidateQueries({ queryKey: ['plans'] })
+  },
+})
+
+async function requestDeleteEnvelope(env: EnvelopeOut) {
+  try {
+    const impact = await apiGet<EnvelopeDeletionImpactOut>(`/envelopes/${env.id}/deletion-impact`)
+    const multi = impact.envelopes.length > 1
+    const bulletList = impact.envelopes.map(e => `• ${e.display_path}`).join('\n')
+    const title = multi ? 'Delete envelopes?' : 'Delete envelope?'
+    const message = multi
+      ? `The following ${impact.envelopes.length} envelopes will be permanently deleted:\n\n${bulletList}\n\nTransactions and plans will keep their amounts but will no longer be linked to these envelopes.\n\nThis cannot be undone.`
+      : `Delete "${impact.envelopes[0].display_path}"? This cannot be undone.`
+    openConfirm(message, () => delEnv.mutate({ id: env.id, cascade: multi }), title)
+  }
+  catch {
+    window.alert('Could not load which envelopes would be deleted. Check that the backend is running.')
+  }
+}
 const delRec = useMutation({ mutationFn: (id: number) => apiDelete(`/recurrences/${id}`),    onSuccess: () => { qc.invalidateQueries({ queryKey: ['recurrences'] }) } })
 const toggleAcc = useMutation({
   mutationFn: ({ id, active }: { id: number; active: boolean }) => apiPatch<AccountOut>(`/accounts/${id}`, { is_active: active }),
@@ -192,7 +221,7 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
                   {{ accounts?.find(a => a.id === tx.account_id)?.name ?? '—' }}
                 </td>
                 <td class="px-4 py-3 text-gray-500 dark:text-gray-400 hidden lg:table-cell truncate max-w-[120px]">
-                  {{ categories?.find(c => c.id === tx.category_id)?.name ?? envelopes?.find(e => e.id === tx.envelope_id)?.name ?? '—' }}
+                  {{ categories?.find(c => c.id === tx.category_id)?.name ?? envelopes?.find(e => e.id === tx.envelope_id)?.display_path ?? '—' }}
                 </td>
                 <td class="px-4 py-3 text-right tabular-nums font-semibold whitespace-nowrap">
                   <span :class="tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'">
@@ -315,11 +344,12 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
             <div class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden">
               <div v-if="!envelopes || envelopes.length === 0" class="px-5 py-8 text-center text-sm text-gray-400 dark:text-gray-500">No envelopes yet.</div>
               <ul v-else class="divide-y divide-gray-50 dark:divide-gray-800">
-                <li v-for="env in envelopes" :key="env.id" class="px-4 py-3 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-gray-800/50">
-                  <span class="text-sm text-gray-700 dark:text-gray-300">{{ env.name }}</span>
+                <li v-for="{ env, depth } in flattenEnvelopesTree(envelopes)" :key="env.id"
+                  class="px-4 py-3 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-gray-800/50">
+                  <span class="text-sm text-gray-700 dark:text-gray-300" :style="{ paddingLeft: `${depth * 14}px` }">{{ env.display_path }}</span>
                   <div class="flex gap-0.5">
-                    <button :class="btnSecondary" :aria-label="`Edit envelope ${env.name}`" @click="envModal = { open: true, item: env }"><Pencil class="w-3.5 h-3.5" /></button>
-                    <button :class="btnDanger" :aria-label="`Delete envelope ${env.name}`" @click="openConfirm(`Delete envelope '${env.name}'?`, () => delEnv.mutate(env.id))"><Trash2 class="w-3.5 h-3.5" /></button>
+                    <button :class="btnSecondary" :aria-label="`Edit envelope ${env.display_path}`" @click="envModal = { open: true, item: env }"><Pencil class="w-3.5 h-3.5" /></button>
+                    <button :class="btnDanger" :aria-label="`Delete envelope ${env.display_path}`" @click="requestDeleteEnvelope(env)"><Trash2 class="w-3.5 h-3.5" /></button>
                   </div>
                 </li>
               </ul>
@@ -376,9 +406,10 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
 
   <AccountFormModal   :open="accModal.open" :item="accModal.item" @close="accModal.open = false" @success="qc.invalidateQueries({ queryKey: ['accounts'] })" />
   <CategoryFormModal  :open="catModal.open" :item="catModal.item" @close="catModal.open = false" @success="qc.invalidateQueries({ queryKey: ['categories'] })" />
-  <EnvelopeFormModal  :open="envModal.open" :item="envModal.item" @close="envModal.open = false" @success="qc.invalidateQueries({ queryKey: ['envelopes'] })" />
+  <EnvelopeFormModal  :open="envModal.open" :item="envModal.item" :envelopes="envelopes ?? []"
+    @close="envModal.open = false" @success="qc.invalidateQueries({ queryKey: ['envelopes'] })" />
   <RecurrenceFormModal :open="recModal.open" :item="recModal.item" @close="recModal.open = false" @success="qc.invalidateQueries({ queryKey: ['recurrences'] })" />
 
-  <ConfirmDialog :open="confirm.open" :message="confirm.message"
+  <ConfirmDialog :open="confirm.open" :message="confirm.message" :title="confirm.title"
     @confirm="runConfirm" @cancel="confirm.open = false" />
 </template>

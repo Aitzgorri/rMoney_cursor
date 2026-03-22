@@ -15,10 +15,12 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    Index,
     Numeric,
     String,
     Text,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -118,9 +120,33 @@ class Envelope(TimestampMixin, Base):
     """Budget envelope — named grouping for tracking spending against a plan."""
 
     __tablename__ = "envelopes"
+    __table_args__ = (
+        Index(
+            "ix_envelopes_name_root",
+            "name",
+            unique=True,
+            sqlite_where=text("parent_id IS NULL"),
+        ),
+        Index(
+            "ix_envelopes_parent_child_name",
+            "parent_id",
+            "name",
+            unique=True,
+            sqlite_where=text("parent_id IS NOT NULL"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    parent_id: Mapped[int | None] = mapped_column(
+        ForeignKey("envelopes.id", ondelete="RESTRICT"), nullable=True
+    )
+
+    parent: Mapped[Envelope | None] = relationship(
+        remote_side=[id],
+        back_populates="children",
+    )
+    children: Mapped[list[Envelope]] = relationship(back_populates="parent")
 
     transactions: Mapped[list[Transaction]] = relationship(back_populates="envelope")
     plans: Mapped[list[Plan]] = relationship(back_populates="envelope")
