@@ -44,6 +44,11 @@ export const RECENT_TX_COLUMN_LABELS: Record<RecentTxColumnId, string> = {
   amount: 'Amount',
 }
 
+/** Runtime check for `data-rtx-col-id` / JSON; keeps validation off UI labels. */
+export function isRecentTxColumnId(s: string): s is RecentTxColumnId {
+  return (RECENT_TX_COLUMN_IDS as readonly string[]).includes(s)
+}
+
 export const RECENT_TX_COLUMN_DEFAULTS: Record<RecentTxColumnId, RecentTxColumnMinWidth> = {
   date: 'md',
   notes: 'md',
@@ -72,6 +77,7 @@ export function recentTxCellShowClass(minWidth: RecentTxColumnMinWidth): string 
     case 'xl':
       return 'hidden xl:table-cell'
     default:
+      // Corrupt localStorage / future enum value — fail visible rather than hidden-broken layout.
       return 'hidden md:table-cell'
   }
 }
@@ -115,8 +121,8 @@ function parseStored(raw: string | null): {
 }
 
 /**
- * Move item from `from` to index `to` (both in the original array).
- * Same as remove then insert at `to` in the shortened array — do not use `to - 1`.
+ * Remove the item at `from`, then insert it at index `to` in that shortened array
+ * (equivalent to `splice(from, 1)` then `splice(to, 0, item)`). Valid `to` is `0..order.length - 1`.
  */
 export function moveRecentTxColumnInOrder(
   order: RecentTxColumnId[],

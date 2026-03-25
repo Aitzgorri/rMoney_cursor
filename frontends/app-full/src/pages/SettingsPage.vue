@@ -11,6 +11,8 @@ import { useSettingsStore } from '@/stores/settings'
 import { useAppStore } from '@/stores/app'
 import {
   useDashboardUiStore,
+  moveRecentTxColumnInOrder,
+  isRecentTxColumnId,
   RECENT_TX_COLUMN_LABELS,
   RECENT_TX_MIN_WIDTH_OPTIONS,
   type RecentTxColumnId,
@@ -38,27 +40,91 @@ function onRecentTxColumnChange(id: RecentTxColumnId, e: Event) {
 /** Pointer-driven reorder (HTML5 DnD is unreliable in Tauri / many WebViews). */
 const rtxDragFrom = ref<number | null>(null)
 const rtxDragOver = ref<number | null>(null)
+/** Order at pointerdown; indices stay stable while the live preview reorders. */
+const rtxOrderSnapshot = ref<RecentTxColumnId[] | null>(null)
+/** List root for row-geometry hit testing (stationary rows only; see `rtxDragTargetColIdAtClientY`). */
+const rtxColumnListRef = ref<HTMLElement | null>(null)
 let rtxReorderAbort: AbortController | null = null
 
-function rtxHitRowIndex(clientX: number, clientY: number): number | null {
-  const stack = document.elementsFromPoint(clientX, clientY)
-  for (const node of stack) {
-    if (!(node instanceof HTMLElement)) continue
-    const raw = node.dataset.rtxRowIndex
-    if (raw !== undefined) {
-      const i = Number.parseInt(raw, 10)
-      return Number.isFinite(i) ? i : null
+/**
+ * Which column row the pointer is in, from Y vs row bottoms. Uses only stationary rows (excludes the dragged
+ * row) so the moving card’s rect does not reassign the same Y to different columns (flicker).
+ */
+function rtxDragTargetColIdAtClientY(clientY: number): RecentTxColumnId | null {
+  const root = rtxColumnListRef.value
+  const snap = rtxOrderSnapshot.value
+  const from = rtxDragFrom.value
+  if (!root || snap === null || from === null) return null
+  const draggedId = snap[from]
+
+  const all = Array.from(root.querySelectorAll<HTMLElement>('li[data-rtx-col-id]'))
+  const stationary = all.filter((el) => el.dataset.rtxColId !== draggedId)
+  if (stationary.length === 0) return draggedId
+
+  const paired = stationary.map((el) => ({
+    el,
+    rect: el.getBoundingClientRect(),
+  }))
+  paired.sort((a, b) => a.rect.top - b.rect.top)
+
+  for (let i = 0; i < paired.length; i++) {
+    if (clientY < paired[i].rect.bottom) {
+      const raw = paired[i].el.dataset.rtxColId
+      if (raw !== undefined && isRecentTxColumnId(raw)) return raw
+      return null
     }
   }
+  const raw = paired[paired.length - 1].el.dataset.rtxColId
+  if (raw !== undefined && isRecentTxColumnId(raw)) return raw
   return null
 }
 
-function rtxGripPointerDown(index: number, e: PointerEvent) {
+function rtxApplyDragOverFromClientY(clientY: number) {
+  const snapNow = rtxOrderSnapshot.value
+  if (!snapNow) return
+  const id = rtxDragTargetColIdAtClientY(clientY)
+  if (id === null) return
+  const idx = snapNow.indexOf(id)
+  if (idx !== -1) rtxDragOver.value = idx
+}
+
+/** Live preview order while dragging (no extra gap row — drop chrome is on the moved row). */
+const rtxDisplayColumnOrder = computed((): RecentTxColumnId[] => {
+  const snap = rtxOrderSnapshot.value
+  const from = rtxDragFrom.value
+  const to = rtxDragOver.value
+  if (snap !== null && from !== null && to !== null) {
+    return moveRecentTxColumnInOrder([...snap], from, to)
+  }
+  return [...dashboardUi.recentTxTableColumnOrder]
+})
+
+/** Dashed “drop here” outline is drawn on the column being moved, not a separate block above it. */
+const rtxShowDropChromeOnDraggedRow = computed(
+  () =>
+    rtxOrderSnapshot.value !== null &&
+    rtxDragFrom.value !== null &&
+    rtxDragOver.value !== null &&
+    rtxDragFrom.value !== rtxDragOver.value,
+)
+
+const rtxDraggedColId = computed((): RecentTxColumnId | null => {
+  const snap = rtxOrderSnapshot.value
+  const from = rtxDragFrom.value
+  if (snap === null || from === null || from < 0 || from >= snap.length) return null
+  return snap[from] ?? null
+})
+
+function rtxGripPointerDown(colId: RecentTxColumnId, e: PointerEvent) {
   if (e.button !== 0) return
   e.preventDefault()
   rtxReorderAbort?.abort()
-  rtxDragFrom.value = index
-  rtxDragOver.value = index
+  const snap = [...dashboardUi.recentTxTableColumnOrder]
+  const from = snap.indexOf(colId)
+  if (from === -1) return
+  rtxOrderSnapshot.value = snap
+  rtxDragFrom.value = from
+  rtxDragOver.value = from
 
   const ac = new AbortController()
   rtxReorderAbort = ac
@@ -66,8 +132,8 @@ function rtxGripPointerDown(index: number, e: PointerEvent) {
 
   const onMove = (ev: PointerEvent) => {
     ev.preventDefault()
-    const hit = rtxHitRowIndex(ev.clientX, ev.clientY)
-    if (hit !== null) rtxDragOver.value = hit
+    if (!rtxOrderSnapshot.value) return
+    rtxApplyDragOverFromClientY(ev.clientY)
   }
 
   const onUp = () => {
@@ -75,6 +141,7 @@ function rtxGripPointerDown(index: number, e: PointerEvent) {
     const to = rtxDragOver.value
     rtxDragFrom.value = null
     rtxDragOver.value = null
+    rtxOrderSnapshot.value = null
     rtxReorderAbort = null
     ac.abort()
     if (from !== null && to !== null && from !== to) {
@@ -122,6 +189,7 @@ onBeforeUnmount(() => {
   rtxReorderAbort = null
   rtxDragFrom.value = null
   rtxDragOver.value = null
+  rtxOrderSnapshot.value = null
   applyThemeClass(appSetting.value?.theme)
 })
 
@@ -402,28 +470,33 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
             <div class="px-5 py-4">
               <p class="font-semibold text-sm text-gray-900 dark:text-gray-100">Recent transactions table</p>
               <p class="text-xs text-gray-400 mt-0.5">
-                Applies to the Dashboard table from tablet width upward (Tailwind <span class="font-mono">md</span> / <span class="font-mono">lg</span> / <span class="font-mono">xl</span>). Each column uses the smallest breakpoint at which it appears. Press the grip, drag up or down over another row, then release to reorder. Saved on this device only.
+                Applies to the Dashboard table from tablet width upward (Tailwind <span class="font-mono">md</span> / <span class="font-mono">lg</span> / <span class="font-mono">xl</span>). Each column uses the smallest breakpoint at which it appears. Press the grip and drag: other rows shift into a live preview; the row you are moving shows a dashed outline where it will land. Release to apply. Saved on this device only.
               </p>
             </div>
             <div class="px-5 py-5 space-y-2">
-              <ul class="space-y-2 list-none p-0 m-0" role="list">
+              <ul
+                ref="rtxColumnListRef"
+                class="flex flex-col gap-2 list-none p-0 m-0"
+                role="list"
+              >
                 <li
-                  v-for="(colId, index) in dashboardUi.recentTxTableColumnOrder"
+                  v-for="colId in rtxDisplayColumnOrder"
                   :key="colId"
-                  class="flex items-stretch gap-0 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50/80 dark:bg-gray-800/50 overflow-hidden transition-shadow"
-                  :data-rtx-row-index="String(index)"
-                  :class="{
-                    'ring-2 ring-indigo-500 ring-offset-2 dark:ring-offset-gray-900':
-                      rtxDragOver === index && rtxDragFrom !== index && rtxDragFrom !== null,
-                    'opacity-50': rtxDragFrom === index,
-                  }"
+                  :data-rtx-col-id="colId"
+                  class="list-none shrink-0 flex items-stretch gap-0 rounded-xl overflow-hidden"
+                  :class="[
+                    rtxOrderSnapshot ? 'transition-none' : 'transition-all duration-200 ease-out',
+                    rtxShowDropChromeOnDraggedRow && colId === rtxDraggedColId
+                      ? 'border-2 border-dashed border-indigo-400/75 bg-indigo-50/55 dark:bg-indigo-950/40 dark:border-indigo-500/60 shadow-md z-[1]'
+                      : 'border border-gray-200 dark:border-gray-700 bg-gray-50/80 dark:bg-gray-800/50',
+                  ]"
                 >
                   <span
                     class="cursor-grab active:cursor-grabbing touch-none select-none inline-flex items-center justify-center px-2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 shrink-0 border-r border-gray-200 dark:border-gray-700 bg-gray-100/80 dark:bg-gray-800/80"
                     role="button"
                     tabindex="0"
                     aria-label="Drag to reorder column"
-                    @pointerdown.prevent="rtxGripPointerDown(index, $event)"
+                    @pointerdown.prevent="rtxGripPointerDown(colId, $event)"
                   >
                     <GripVertical class="w-4 h-4 pointer-events-none" aria-hidden="true" />
                   </span>
