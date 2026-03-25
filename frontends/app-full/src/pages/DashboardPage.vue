@@ -15,6 +15,7 @@ import { useSettingsStore } from '@/stores/settings'
 import {
   useDashboardUiStore,
   recentTxCellShowClass,
+  RECENT_TX_COLUMN_LABELS,
   type RecentTxColumnId,
 } from '@/stores/dashboardUi'
 import { apiGet, type DashboardData, type EnvelopeOut } from '@/api/client'
@@ -30,6 +31,23 @@ function rtxShow(id: RecentTxColumnId) {
 }
 function rtxThAlign(id: RecentTxColumnId) {
   return id === 'amount' ? 'text-right' : 'text-left'
+}
+
+function rtxTdBaseClass(id: RecentTxColumnId): string {
+  switch (id) {
+    case 'date':
+      return 'px-5 py-3 text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap'
+    case 'notes':
+      return 'px-5 py-3 text-gray-700 dark:text-gray-300 max-w-[200px] truncate'
+    case 'account':
+    case 'category':
+    case 'envelope':
+      return 'px-5 py-3 text-gray-500 dark:text-gray-400 truncate'
+    case 'amount':
+      return 'px-5 py-3 text-right tabular-nums font-semibold whitespace-nowrap'
+    default:
+      return 'px-5 py-3 text-gray-500 dark:text-gray-400'
+  }
 }
 
 // ── Dashboard data ────────────────────────────────────────────────────────────
@@ -300,12 +318,13 @@ function budgetPct(used: unknown): number {
           <table class="hidden md:table w-full text-sm">
             <thead>
               <tr class="text-[11px] uppercase tracking-wider text-gray-400 dark:text-gray-500">
-                <th :class="['px-5 py-2.5 font-medium', rtxThAlign('date'), rtxShow('date')]">Date</th>
-                <th :class="['px-5 py-2.5 font-medium', rtxThAlign('notes'), rtxShow('notes')]">Notes</th>
-                <th :class="['px-5 py-2.5 font-medium', rtxThAlign('account'), rtxShow('account')]">Account</th>
-                <th :class="['px-5 py-2.5 font-medium', rtxThAlign('category'), rtxShow('category')]">Category</th>
-                <th :class="['px-5 py-2.5 font-medium', rtxThAlign('envelope'), rtxShow('envelope')]">Envelope</th>
-                <th :class="['px-5 py-2.5 font-medium', rtxThAlign('amount'), rtxShow('amount')]">Amount</th>
+                <th
+                  v-for="colId in dashboardUi.recentTxTableColumnOrder"
+                  :key="'rtx-h-' + colId"
+                  :class="['px-5 py-2.5 font-medium', rtxThAlign(colId), rtxShow(colId)]"
+                >
+                  {{ RECENT_TX_COLUMN_LABELS[colId] }}
+                </th>
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-50 dark:divide-gray-800">
@@ -314,25 +333,21 @@ function budgetPct(used: unknown): number {
                 :key="tx.id"
                 class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
               >
-                <td :class="['px-5 py-3 text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap', rtxShow('date')]">
-                  {{ fmtDate(tx.date) }}
-                </td>
-                <td :class="['px-5 py-3 text-gray-700 dark:text-gray-300 max-w-[200px] truncate', rtxShow('notes')]">
-                  {{ tx.notes ?? '—' }}
-                </td>
-                <td :class="['px-5 py-3 text-gray-500 dark:text-gray-400 truncate', rtxShow('account')]">
-                  {{ tx.account_name }}
-                </td>
-                <td :class="['px-5 py-3 text-gray-500 dark:text-gray-400 truncate', rtxShow('category')]">
-                  {{ tx.category_name ?? '—' }}
-                </td>
-                <td :class="['px-5 py-3 text-gray-500 dark:text-gray-400 truncate', rtxShow('envelope')]">
-                  {{ tx.envelope_name ?? '—' }}
-                </td>
-                <td :class="['px-5 py-3 text-right tabular-nums font-semibold whitespace-nowrap', rtxShow('amount')]">
-                  <span :class="tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'">
-                    {{ tx.type === 'income' ? '+' : '−' }}{{ fmt(tx.amount, tx.currency) }}
-                  </span>
+                <td
+                  v-for="colId in dashboardUi.recentTxTableColumnOrder"
+                  :key="colId + '-' + tx.id"
+                  :class="[rtxTdBaseClass(colId), rtxShow(colId)]"
+                >
+                  <template v-if="colId === 'date'">{{ fmtDate(tx.date) }}</template>
+                  <template v-else-if="colId === 'notes'">{{ tx.notes ?? '—' }}</template>
+                  <template v-else-if="colId === 'account'">{{ tx.account_name }}</template>
+                  <template v-else-if="colId === 'category'">{{ tx.category_name ?? '—' }}</template>
+                  <template v-else-if="colId === 'envelope'">{{ tx.envelope_name ?? '—' }}</template>
+                  <template v-else-if="colId === 'amount'">
+                    <span :class="tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'">
+                      {{ tx.type === 'income' ? '+' : '−' }}{{ fmt(tx.amount, tx.currency) }}
+                    </span>
+                  </template>
                 </td>
               </tr>
             </tbody>

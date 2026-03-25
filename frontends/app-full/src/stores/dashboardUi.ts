@@ -15,12 +15,23 @@ export type RecentTxColumnMinWidth = 'hidden' | 'md' | 'lg' | 'xl'
 
 const STORAGE_KEY = 'rmoney_recent_tx_table_columns_v1'
 
-export const RECENT_TX_COLUMN_ORDER: RecentTxColumnId[] = [
+/** All column ids (for validation / merging stored visibility). */
+const RECENT_TX_COLUMN_IDS: RecentTxColumnId[] = [
   'date',
   'notes',
   'account',
   'category',
   'envelope',
+  'amount',
+]
+
+/** Default left-to-right order in the table and in Settings. */
+export const RECENT_TX_COLUMN_ORDER: RecentTxColumnId[] = [
+  'date',
+  'envelope',
+  'category',
+  'notes',
+  'account',
   'amount',
 ]
 
@@ -65,31 +76,83 @@ export function recentTxCellShowClass(minWidth: RecentTxColumnMinWidth): string 
   }
 }
 
-function parseStored(raw: string | null): Record<RecentTxColumnId, RecentTxColumnMinWidth> | null {
+const ORDER_SET = new Set<RecentTxColumnId>(RECENT_TX_COLUMN_ORDER)
+
+function normalizeOrder(order: unknown): RecentTxColumnId[] {
+  const fallback = [...RECENT_TX_COLUMN_ORDER]
+  if (!Array.isArray(order) || order.length !== ORDER_SET.size) return fallback
+  const seen = new Set<RecentTxColumnId>()
+  for (const x of order) {
+    if (!ORDER_SET.has(x as RecentTxColumnId) || seen.has(x as RecentTxColumnId)) return fallback
+    seen.add(x as RecentTxColumnId)
+  }
+  if (seen.size !== ORDER_SET.size) return fallback
+  return order as RecentTxColumnId[]
+}
+
+function parseStored(raw: string | null): {
+  columns: Record<RecentTxColumnId, RecentTxColumnMinWidth>
+  order: RecentTxColumnId[]
+} | null {
   if (!raw) return null
   try {
-    const o = JSON.parse(raw) as { columns?: Partial<Record<RecentTxColumnId, RecentTxColumnMinWidth>> }
-    if (!o.columns || typeof o.columns !== 'object') return null
-    const out: Record<RecentTxColumnId, RecentTxColumnMinWidth> = { ...RECENT_TX_COLUMN_DEFAULTS }
-    for (const id of RECENT_TX_COLUMN_ORDER) {
-      const v = o.columns[id]
-      if (v === 'hidden' || v === 'md' || v === 'lg' || v === 'xl') out[id] = v
+    const o = JSON.parse(raw) as {
+      columns?: Partial<Record<RecentTxColumnId, RecentTxColumnMinWidth>>
+      order?: unknown
     }
-    return out
+    const columns: Record<RecentTxColumnId, RecentTxColumnMinWidth> = { ...RECENT_TX_COLUMN_DEFAULTS }
+    if (o.columns && typeof o.columns === 'object') {
+      for (const id of RECENT_TX_COLUMN_IDS) {
+        const v = o.columns[id]
+        if (v === 'hidden' || v === 'md' || v === 'lg' || v === 'xl') columns[id] = v
+      }
+    }
+    const order = normalizeOrder(o.order)
+    return { columns, order }
   } catch {
     return null
   }
 }
 
+/**
+ * Move item from `from` to index `to` (both in the original array).
+ * Same as remove then insert at `to` in the shortened array — do not use `to - 1`.
+ */
+export function moveRecentTxColumnInOrder(
+  order: RecentTxColumnId[],
+  from: number,
+  to: number,
+): RecentTxColumnId[] {
+  if (from === to || from < 0 || to < 0 || from >= order.length || to >= order.length) {
+    return [...order]
+  }
+  const next = [...order]
+  const [item] = next.splice(from, 1)
+  next.splice(to, 0, item)
+  return next
+}
+
 export const useDashboardUiStore = defineStore('dashboardUi', () => {
+  const loaded = parseStored(localStorage.getItem(STORAGE_KEY))
+
   const recentTxTableColumns = ref<Record<RecentTxColumnId, RecentTxColumnMinWidth>>(
-    parseStored(localStorage.getItem(STORAGE_KEY)) ?? { ...RECENT_TX_COLUMN_DEFAULTS },
+    loaded?.columns ?? { ...RECENT_TX_COLUMN_DEFAULTS },
+  )
+
+  const recentTxTableColumnOrder = ref<RecentTxColumnId[]>(
+    loaded?.order ?? [...RECENT_TX_COLUMN_ORDER],
   )
 
   watch(
-    recentTxTableColumns,
-    (cols) => {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ columns: cols }))
+    [recentTxTableColumns, recentTxTableColumnOrder],
+    () => {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          columns: recentTxTableColumns.value,
+          order: recentTxTableColumnOrder.value,
+        }),
+      )
     },
     { deep: true },
   )
@@ -98,13 +161,24 @@ export const useDashboardUiStore = defineStore('dashboardUi', () => {
     recentTxTableColumns.value = { ...recentTxTableColumns.value, [id]: minWidth }
   }
 
+  function moveRecentTxColumn(fromIndex: number, toIndex: number) {
+    recentTxTableColumnOrder.value = moveRecentTxColumnInOrder(
+      recentTxTableColumnOrder.value,
+      fromIndex,
+      toIndex,
+    )
+  }
+
   function resetRecentTxTableColumns() {
     recentTxTableColumns.value = { ...RECENT_TX_COLUMN_DEFAULTS }
+    recentTxTableColumnOrder.value = [...RECENT_TX_COLUMN_ORDER]
   }
 
   return {
     recentTxTableColumns,
+    recentTxTableColumnOrder,
     setRecentTxTableColumn,
+    moveRecentTxColumn,
     resetRecentTxTableColumns,
   }
 })

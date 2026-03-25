@@ -332,7 +332,7 @@ This phase is about learning the toolchain, not building features.
 - 18 new backend tests (154 total, all passing)
 - `src/api/client.ts` — typed `apiGet` / `apiPost` helpers + all domain interfaces
 - `src/components/QuickAddModal.vue` — animated slide-up modal with income/expense toggle, account picker, currency auto-fill, date, amount, and notes; invalidates dashboard query on success
-- `DashboardPage.vue` — full implementation: account balance cards, budget progress bars (green/amber/red by usage %), upcoming recurrences with days-until colour-coding, recent transactions table (desktop) / card list (mobile), income/expense summary tiles; loading spinner, error state, empty states throughout; **Recent transactions** column visibility per Tailwind breakpoint (`md` / `lg` / `xl` or hidden) via Settings → General (`stores/dashboardUi.ts`, localStorage); defaults: **Category** from desktop (`lg`), **Envelope** from tablet (`md`), other columns from tablet (`md`)
+- `DashboardPage.vue` — full implementation: account balance cards, budget progress bars (green/amber/red by usage %), upcoming recurrences with days-until colour-coding, recent transactions table (desktop) / card list (mobile), income/expense summary tiles; loading spinner, error state, empty states throughout; **Recent transactions** column visibility per Tailwind breakpoint (`md` / `lg` / `xl` or hidden) and **drag-to-reorder** column order via Settings → General (`stores/dashboardUi.ts`, localStorage); default order: Date, Envelope, Category, Notes / Payee, Account, Amount; visibility defaults: **Category** from desktop (`lg`), **Envelope** from tablet (`md`), other columns from tablet (`md`)
 
 ---
 
@@ -502,7 +502,7 @@ The app uses an in-app notification approach — no code signing, no auto-instal
    - **Frontend**: ``EnvelopeOut.system_role``; Finance Envelopes list shows **Built-in** instead of delete for system rows.
 3. ✅ **Category vs envelope column labels** — Any UI column titled **Category** shows the transaction’s **category** only (never the envelope as a fallback). **Envelope** is a separate column where needed.
    - **`FinancePage.vue`** (transactions tab): replaced combined category/envelope cell with **`transactionCategoryLabel`** + **`transactionEnvelopeLabel`**; added **Envelope** column (`lg+`).
-   - **`DashboardPage.vue`** (recent transactions table): **Category** uses `category_name` only; **Envelope** uses `envelope_name` (API display path). Column breakpoints are user-configurable; defaults: Category from `lg`, Envelope from `md`.
+   - **`DashboardPage.vue`** (recent transactions table): **Category** uses `category_name` only; **Envelope** uses `envelope_name` (API display path). Column breakpoints and **column order** are user-configurable (Settings → General); default order: Date, Envelope, Category, Notes, Account, Amount; visibility defaults: Category from `lg`, Envelope from `md`.
 4. In Dashboard page align the new transaction modal to have same form as the modal in Finance page
 
 ---

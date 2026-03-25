@@ -4,14 +4,13 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import {
   Settings, CheckCircle, RotateCcw, Wand2, Download, Upload,
   HardDrive, Copy, AlertCircle, ArrowLeft,
-  FileText, Loader,
+  FileText, Loader, GripVertical,
 } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
 import { useSettingsStore } from '@/stores/settings'
 import { useAppStore } from '@/stores/app'
 import {
   useDashboardUiStore,
-  RECENT_TX_COLUMN_ORDER,
   RECENT_TX_COLUMN_LABELS,
   RECENT_TX_MIN_WIDTH_OPTIONS,
   type RecentTxColumnId,
@@ -34,6 +33,58 @@ const qc       = useQueryClient()
 function onRecentTxColumnChange(id: RecentTxColumnId, e: Event) {
   const v = (e.target as HTMLSelectElement).value as RecentTxColumnMinWidth
   dashboardUi.setRecentTxTableColumn(id, v)
+}
+
+/** Pointer-driven reorder (HTML5 DnD is unreliable in Tauri / many WebViews). */
+const rtxDragFrom = ref<number | null>(null)
+const rtxDragOver = ref<number | null>(null)
+let rtxReorderAbort: AbortController | null = null
+
+function rtxHitRowIndex(clientX: number, clientY: number): number | null {
+  const stack = document.elementsFromPoint(clientX, clientY)
+  for (const node of stack) {
+    if (!(node instanceof HTMLElement)) continue
+    const raw = node.dataset.rtxRowIndex
+    if (raw !== undefined) {
+      const i = Number.parseInt(raw, 10)
+      return Number.isFinite(i) ? i : null
+    }
+  }
+  return null
+}
+
+function rtxGripPointerDown(index: number, e: PointerEvent) {
+  if (e.button !== 0) return
+  e.preventDefault()
+  rtxReorderAbort?.abort()
+  rtxDragFrom.value = index
+  rtxDragOver.value = index
+
+  const ac = new AbortController()
+  rtxReorderAbort = ac
+  const { signal } = ac
+
+  const onMove = (ev: PointerEvent) => {
+    ev.preventDefault()
+    const hit = rtxHitRowIndex(ev.clientX, ev.clientY)
+    if (hit !== null) rtxDragOver.value = hit
+  }
+
+  const onUp = () => {
+    const from = rtxDragFrom.value
+    const to = rtxDragOver.value
+    rtxDragFrom.value = null
+    rtxDragOver.value = null
+    rtxReorderAbort = null
+    ac.abort()
+    if (from !== null && to !== null && from !== to) {
+      dashboardUi.moveRecentTxColumn(from, to)
+    }
+  }
+
+  document.addEventListener('pointermove', onMove, { signal, passive: false })
+  document.addEventListener('pointerup', onUp, { signal })
+  document.addEventListener('pointercancel', onUp, { signal })
 }
 
 // ── Tabs ──────────────────────────────────────────────────────────────────────
@@ -67,6 +118,10 @@ watch(appSetting, (v) => { if (v) generalForm.value = { ...v } }, { immediate: t
 watch(() => generalForm.value.theme, (t) => applyThemeClass(t))
 
 onBeforeUnmount(() => {
+  rtxReorderAbort?.abort()
+  rtxReorderAbort = null
+  rtxDragFrom.value = null
+  rtxDragOver.value = null
   applyThemeClass(appSetting.value?.theme)
 })
 
@@ -347,39 +402,58 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
             <div class="px-5 py-4">
               <p class="font-semibold text-sm text-gray-900 dark:text-gray-100">Recent transactions table</p>
               <p class="text-xs text-gray-400 mt-0.5">
-                Applies to the Dashboard table from tablet width upward (Tailwind <span class="font-mono">md</span> / <span class="font-mono">lg</span> / <span class="font-mono">xl</span>). Each column uses the smallest breakpoint at which it appears. Saved on this device only.
+                Applies to the Dashboard table from tablet width upward (Tailwind <span class="font-mono">md</span> / <span class="font-mono">lg</span> / <span class="font-mono">xl</span>). Each column uses the smallest breakpoint at which it appears. Press the grip, drag up or down over another row, then release to reorder. Saved on this device only.
               </p>
             </div>
-            <div class="px-5 py-5 space-y-3">
-              <div
-                v-for="colId in RECENT_TX_COLUMN_ORDER"
-                :key="colId"
-                class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-4"
-              >
-                <label
-                  :for="`rtx-col-${colId}`"
-                  class="text-sm text-gray-700 dark:text-gray-200 sm:w-44 shrink-0"
+            <div class="px-5 py-5 space-y-2">
+              <ul class="space-y-2 list-none p-0 m-0" role="list">
+                <li
+                  v-for="(colId, index) in dashboardUi.recentTxTableColumnOrder"
+                  :key="colId"
+                  class="flex items-stretch gap-0 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50/80 dark:bg-gray-800/50 overflow-hidden transition-shadow"
+                  :data-rtx-row-index="String(index)"
+                  :class="{
+                    'ring-2 ring-indigo-500 ring-offset-2 dark:ring-offset-gray-900':
+                      rtxDragOver === index && rtxDragFrom !== index && rtxDragFrom !== null,
+                    'opacity-50': rtxDragFrom === index,
+                  }"
                 >
-                  {{ RECENT_TX_COLUMN_LABELS[colId] }}
-                </label>
-                <select
-                  :id="`rtx-col-${colId}`"
-                  :value="dashboardUi.recentTxTableColumns[colId]"
-                  :class="inputClass"
-                  class="sm:flex-1 sm:min-w-0"
-                  :aria-label="`Recent transactions: ${RECENT_TX_COLUMN_LABELS[colId]} column visibility`"
-                  @change="onRecentTxColumnChange(colId, $event)"
-                >
-                  <option
-                    v-for="opt in RECENT_TX_MIN_WIDTH_OPTIONS"
-                    :key="opt.value"
-                    :value="opt.value"
+                  <span
+                    class="cursor-grab active:cursor-grabbing touch-none select-none inline-flex items-center justify-center px-2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 shrink-0 border-r border-gray-200 dark:border-gray-700 bg-gray-100/80 dark:bg-gray-800/80"
+                    role="button"
+                    tabindex="0"
+                    aria-label="Drag to reorder column"
+                    @pointerdown.prevent="rtxGripPointerDown(index, $event)"
                   >
-                    {{ opt.label }}
-                  </option>
-                </select>
-              </div>
-              <button type="button" :class="btnOutline" class="mt-1" @click="dashboardUi.resetRecentTxTableColumns()">
+                    <GripVertical class="w-4 h-4 pointer-events-none" aria-hidden="true" />
+                  </span>
+                  <div class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-4 flex-1 min-w-0 py-3 pr-3 pl-3 sm:pl-4">
+                    <label
+                      :for="`rtx-col-${colId}`"
+                      class="text-sm text-gray-700 dark:text-gray-200 sm:w-40 shrink-0"
+                    >
+                      {{ RECENT_TX_COLUMN_LABELS[colId] }}
+                    </label>
+                    <select
+                      :id="`rtx-col-${colId}`"
+                      :value="dashboardUi.recentTxTableColumns[colId]"
+                      :class="inputClass"
+                      class="sm:flex-1 sm:min-w-0"
+                      :aria-label="`Recent transactions: ${RECENT_TX_COLUMN_LABELS[colId]} column visibility`"
+                      @change="onRecentTxColumnChange(colId, $event)"
+                    >
+                      <option
+                        v-for="opt in RECENT_TX_MIN_WIDTH_OPTIONS"
+                        :key="opt.value"
+                        :value="opt.value"
+                      >
+                        {{ opt.label }}
+                      </option>
+                    </select>
+                  </div>
+                </li>
+              </ul>
+              <button type="button" :class="btnOutline" class="mt-3" @click="dashboardUi.resetRecentTxTableColumns()">
                 Reset columns to defaults
               </button>
             </div>
