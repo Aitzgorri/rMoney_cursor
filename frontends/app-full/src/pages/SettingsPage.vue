@@ -487,7 +487,7 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
                   :class="[
                     rtxOrderSnapshot ? 'transition-none' : 'transition-all duration-200 ease-out',
                     rtxShowDropChromeOnDraggedRow && colId === rtxDraggedColId
-                      ? 'border-2 border-dashed border-indigo-400/75 bg-indigo-50/55 dark:bg-indigo-950/40 dark:border-indigo-500/60 shadow-md z-[1]'
+                      ? 'border-2 border-dashed border-indigo-400/75 bg-indigo-50/55 dark:bg-indigo-950/40 dark:border-indigo-500/60 shadow-md z-1'
                       : 'border border-gray-200 dark:border-gray-700 bg-gray-50/80 dark:bg-gray-800/50',
                   ]"
                 >
