@@ -451,7 +451,7 @@ The app uses an in-app notification approach — no code signing, no auto-instal
 
 ## Phase 15 — Enhancements
 
-**Status:** 🔄 In progress — items **1–3** implemented; item **4** (Dashboard transaction modal parity with Finance) pending
+**Status:** 🔄 In progress — items **1–4** implemented; item **5** (Dashboard transaction modal parity with Finance) pending
 
 **Goal**: Specify needed features in detail
 
@@ -503,7 +503,8 @@ The app uses an in-app notification approach — no code signing, no auto-instal
 3. ✅ **Category vs envelope column labels** — Any UI column titled **Category** shows the transaction’s **category** only (never the envelope as a fallback). **Envelope** is a separate column where needed.
    - **`FinancePage.vue`** (transactions tab): replaced combined category/envelope cell with **`transactionCategoryLabel`** + **`transactionEnvelopeLabel`**; added **Envelope** column (`lg+`).
    - **`DashboardPage.vue`** (recent transactions table): **Category** uses `category_name` only; **Envelope** uses `envelope_name` (API display path). Column breakpoints and **column order** are user-configurable (Settings → General); default order: Date, Envelope, Category, Notes, Account, Amount; visibility defaults: Category from `lg`, Envelope from `md`.
-4. In Dashboard page align the new transaction modal to have same form as the modal in Finance page
+4. ✅ **Account transfers** — `TransactionType.transfer` with `counterparty_account_id` (same currency as both accounts). One row: money leaves `account_id`, arrives at counterparty. Balances and list/export treat transfers on both sides; envelopes stay unset. UI: **Transfer** next to Income/Expense in `TransactionFormModal.vue` and `QuickAddModal.vue`; Finance table and dashboard recent tx show `From → To` and `↔` amount styling.
+5. In Dashboard page align the new transaction modal to have same form as the modal in Finance page
 
 ---
 

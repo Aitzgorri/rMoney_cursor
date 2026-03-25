@@ -772,7 +772,13 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
                     <tr v-for="(tx, i) in (preview.valid as TransactionCreate[]).slice(0, 10)" :key="i" class="text-gray-600 dark:text-gray-400">
                       <td class="px-3 py-1.5 tabular-nums">{{ tx.date }}</td>
                       <td class="px-3 py-1.5">
-                        <span :class="tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'">{{ tx.type }}</span>
+                        <span
+                          :class="tx.type === 'income'
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : tx.type === 'transfer'
+                              ? 'text-indigo-600 dark:text-indigo-400'
+                              : 'text-red-500'"
+                        >{{ tx.type }}</span>
                       </td>
                       <td class="px-3 py-1.5 text-right tabular-nums font-mono">{{ Number(tx.amount).toFixed(2) }} {{ tx.currency }}</td>
                       <td class="px-3 py-1.5 truncate max-w-[120px] hidden sm:table-cell">{{ tx.notes ?? '—' }}</td>

@@ -13,8 +13,8 @@ from decimal import Decimal
 
 import structlog
 from fastapi import APIRouter, Depends
-from sqlalchemy import case, func
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, case, func, or_
+from sqlalchemy.orm import Session, joinedload
 
 from database import get_db
 from models.finance import (
@@ -58,7 +58,13 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
             func.coalesce(
                 func.sum(
                     case(
-                        (Transaction.type == TransactionType.income, Transaction.amount),
+                        (
+                            and_(
+                                Transaction.type == TransactionType.income,
+                                Transaction.account_id == Account.id,
+                            ),
+                            Transaction.amount,
+                        ),
                         else_=0,
                     )
                 ),
@@ -67,14 +73,56 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
             func.coalesce(
                 func.sum(
                     case(
-                        (Transaction.type == TransactionType.expense, Transaction.amount),
+                        (
+                            and_(
+                                Transaction.type == TransactionType.expense,
+                                Transaction.account_id == Account.id,
+                            ),
+                            Transaction.amount,
+                        ),
                         else_=0,
                     )
                 ),
                 0,
             ).label("expense"),
+            func.coalesce(
+                func.sum(
+                    case(
+                        (
+                            and_(
+                                Transaction.type == TransactionType.transfer,
+                                Transaction.counterparty_account_id == Account.id,
+                            ),
+                            Transaction.amount,
+                        ),
+                        else_=0,
+                    )
+                ),
+                0,
+            ).label("transfer_in"),
+            func.coalesce(
+                func.sum(
+                    case(
+                        (
+                            and_(
+                                Transaction.type == TransactionType.transfer,
+                                Transaction.account_id == Account.id,
+                            ),
+                            Transaction.amount,
+                        ),
+                        else_=0,
+                    )
+                ),
+                0,
+            ).label("transfer_out"),
         )
-        .outerjoin(Transaction, Transaction.account_id == Account.id)
+        .outerjoin(
+            Transaction,
+            or_(
+                Transaction.account_id == Account.id,
+                Transaction.counterparty_account_id == Account.id,
+            ),
+        )
         .filter(Account.is_active.is_(True))
         .group_by(Account.id)
         .order_by(Account.name)
@@ -87,7 +135,10 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
             name=row.name,
             currency=row.currency,
             account_type=row.account_type,
-            balance=Decimal(str(row.income)) - Decimal(str(row.expense)),
+            balance=Decimal(str(row.income))
+            - Decimal(str(row.expense))
+            + Decimal(str(row.transfer_in))
+            - Decimal(str(row.transfer_out)),
         )
         for row in balance_rows
     ]
@@ -95,6 +146,13 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
     # ── Recent transactions (last 10, newest first) ───────────────────────────
     recent_txs = (
         db.query(Transaction)
+        .options(
+            joinedload(Transaction.account),
+            joinedload(Transaction.counterparty_account),
+            joinedload(Transaction.category),
+            joinedload(Transaction.envelope),
+            joinedload(Transaction.payee),
+        )
         .order_by(Transaction.date.desc(), Transaction.id.desc())
         .limit(10)
         .all()
@@ -108,6 +166,9 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
             type=tx.type.value,
             notes=tx.notes,
             account_name=tx.account.name,
+            counterparty_account_name=tx.counterparty_account.name
+            if tx.counterparty_account
+            else None,
             category_name=tx.category.name if tx.category else None,
             envelope_name=envelope_display_path(db, tx.envelope)
             if tx.envelope

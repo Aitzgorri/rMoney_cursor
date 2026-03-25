@@ -22,6 +22,8 @@ class RecentTransactionOut(BaseModel):
     type: str
     notes: str | None
     account_name: str
+    #: Set when ``type`` is ``transfer`` (destination account name).
+    counterparty_account_name: str | None = None
     category_name: str | None
     envelope_name: str | None
     payee_name: str | None

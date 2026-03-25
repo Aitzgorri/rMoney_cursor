@@ -93,6 +93,27 @@ def test_multiple_accounts_independent_balances(client: TestClient):
     assert balances["Cash"] == 70.0
 
 
+def test_transfer_adjusts_both_account_balances(client: TestClient):
+    a1 = _make_account(client, "Checking")
+    a2 = _make_account(client, "Savings")
+    _make_transaction(client, a1["id"], "1000.00", "income")
+    client.post(
+        "/transactions/",
+        json={
+            "account_id": a1["id"],
+            "counterparty_account_id": a2["id"],
+            "date": str(datetime.date.today()),
+            "amount": "200.00",
+            "currency": "EUR",
+            "type": "transfer",
+        },
+    )
+    data = client.get("/dashboard/").json()
+    balances = {a["name"]: float(a["balance"]) for a in data["accounts"]}
+    assert balances["Checking"] == 800.0
+    assert balances["Savings"] == 200.0
+
+
 def test_inactive_accounts_excluded(client: TestClient):
     acc = _make_account(client, "Closed")
     client.patch(f"/accounts/{acc['id']}", json={"is_active": False})

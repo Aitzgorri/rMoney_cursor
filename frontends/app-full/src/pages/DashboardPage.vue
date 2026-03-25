@@ -18,7 +18,7 @@ import {
   RECENT_TX_COLUMN_LABELS,
   type RecentTxColumnId,
 } from '@/stores/dashboardUi'
-import { apiGet, type DashboardData, type EnvelopeOut } from '@/api/client'
+import { apiGet, type DashboardData, type EnvelopeOut, type RecentTransaction } from '@/api/client'
 import { orderEnvelopeBudgetRows } from '@/utils/envelopes'
 import QuickAddModal from '@/components/QuickAddModal.vue'
 
@@ -78,6 +78,23 @@ function fmt(amount: string | number, currency = 'EUR'): string {
   } catch {
     return `${currency} ${Number(amount).toFixed(2)}`
   }
+}
+
+function recentTxAmountClass(tx: RecentTransaction): string {
+  if (tx.type === 'transfer') return 'text-indigo-600 dark:text-indigo-400'
+  return tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'
+}
+
+function recentTxAmountPrefix(tx: RecentTransaction): string {
+  if (tx.type === 'transfer') return '↔'
+  return tx.type === 'income' ? '+' : '−'
+}
+
+function recentTxAccountLabel(tx: RecentTransaction): string {
+  if (tx.type === 'transfer' && tx.counterparty_account_name) {
+    return `${tx.account_name} → ${tx.counterparty_account_name}`
+  }
+  return tx.account_name
 }
 
 function fmtDate(iso: string): string {
@@ -340,12 +357,12 @@ function budgetPct(used: unknown): number {
                 >
                   <template v-if="colId === 'date'">{{ fmtDate(tx.date) }}</template>
                   <template v-else-if="colId === 'notes'">{{ tx.notes ?? '—' }}</template>
-                  <template v-else-if="colId === 'account'">{{ tx.account_name }}</template>
+                  <template v-else-if="colId === 'account'">{{ recentTxAccountLabel(tx) }}</template>
                   <template v-else-if="colId === 'category'">{{ tx.category_name ?? '—' }}</template>
                   <template v-else-if="colId === 'envelope'">{{ tx.envelope_name ?? '—' }}</template>
                   <template v-else-if="colId === 'amount'">
-                    <span :class="tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'">
-                      {{ tx.type === 'income' ? '+' : '−' }}{{ fmt(tx.amount, tx.currency) }}
+                    <span :class="recentTxAmountClass(tx)">
+                      {{ recentTxAmountPrefix(tx) }}{{ fmt(tx.amount, tx.currency) }}
                     </span>
                   </template>
                 </td>
@@ -362,17 +379,17 @@ function budgetPct(used: unknown): number {
             >
               <div class="min-w-0">
                 <p class="text-sm font-medium text-gray-700 dark:text-gray-300 truncate">
-                  {{ tx.notes ?? tx.category_name ?? tx.account_name }}
+                  {{ tx.notes ?? tx.category_name ?? recentTxAccountLabel(tx) }}
                 </p>
                 <p class="text-xs text-gray-400 dark:text-gray-500">
-                  {{ fmtDate(tx.date) }} · {{ tx.account_name }}
+                  {{ fmtDate(tx.date) }} · {{ recentTxAccountLabel(tx) }}
                 </p>
               </div>
               <span
                 class="text-sm font-bold tabular-nums shrink-0"
-                :class="tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'"
+                :class="recentTxAmountClass(tx)"
               >
-                {{ tx.type === 'income' ? '+' : '−' }}{{ fmt(tx.amount, tx.currency) }}
+                {{ recentTxAmountPrefix(tx) }}{{ fmt(tx.amount, tx.currency) }}
               </span>
             </li>
           </ul>

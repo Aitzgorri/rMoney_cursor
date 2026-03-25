@@ -36,6 +36,7 @@ from models._base import TimestampMixin
 class TransactionType(str, PyEnum):
     income = "income"
     expense = "expense"
+    transfer = "transfer"
 
 
 class PlanType(str, PyEnum):
@@ -90,7 +91,9 @@ class Account(TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     transactions: Mapped[list[Transaction]] = relationship(
-        back_populates="account", cascade="all, delete-orphan"
+        back_populates="account",
+        foreign_keys="Transaction.account_id",
+        cascade="all, delete-orphan",
     )
 
 
@@ -195,12 +198,22 @@ class Transaction(TimestampMixin, Base):
     payee_id: Mapped[int | None] = mapped_column(
         ForeignKey("payees.id", ondelete="SET NULL")
     )
+    #: Destination account when ``type`` is ``transfer`` (money leaves ``account_id``, arrives here).
+    counterparty_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="RESTRICT"), nullable=True
+    )
     notes: Mapped[str | None] = mapped_column(String(1000))
     recurrence_id: Mapped[int | None] = mapped_column(
         ForeignKey("recurrences.id", ondelete="SET NULL")
     )
 
-    account: Mapped[Account] = relationship(back_populates="transactions")
+    account: Mapped[Account] = relationship(
+        back_populates="transactions",
+        foreign_keys=[account_id],
+    )
+    counterparty_account: Mapped[Account | None] = relationship(
+        foreign_keys=[counterparty_account_id],
+    )
     category: Mapped[Category | None] = relationship(back_populates="transactions")
     envelope: Mapped[Envelope | None] = relationship(back_populates="transactions")
     payee: Mapped[Payee | None] = relationship(back_populates="transactions")

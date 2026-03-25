@@ -5,6 +5,7 @@ import datetime as dt
 import structlog
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
+from sqlalchemy import or_
 
 from database import get_db
 from models.finance import Transaction, TransactionType
@@ -26,7 +27,12 @@ def _query_transactions(
 ) -> list[Transaction]:
     q = db.query(Transaction)
     if account_id is not None:
-        q = q.filter(Transaction.account_id == account_id)
+        q = q.filter(
+            or_(
+                Transaction.account_id == account_id,
+                Transaction.counterparty_account_id == account_id,
+            )
+        )
     if type is not None:
         q = q.filter(Transaction.type == type)
     if category_id is not None:

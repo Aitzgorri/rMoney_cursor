@@ -43,8 +43,28 @@ function transactionCategoryLabel(tx: TransactionOut): string {
 }
 
 function transactionEnvelopeLabel(tx: TransactionOut): string {
+  if (tx.type === 'transfer') return '—'
   const env = envelopes.value?.find(e => e.id === tx.envelope_id)
   return env ? envelopeLabel(env) : '—'
+}
+
+function txAmountClass(tx: TransactionOut): string {
+  if (tx.type === 'transfer') return 'text-indigo-600 dark:text-indigo-400'
+  return tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'
+}
+
+function txAmountPrefix(tx: TransactionOut): string {
+  if (tx.type === 'transfer') return '↔ '
+  return tx.type === 'income' ? '+' : '−'
+}
+
+function transactionAccountLabel(tx: TransactionOut): string {
+  if (tx.type !== 'transfer' || !tx.counterparty_account_id) {
+    return accounts.value?.find(a => a.id === tx.account_id)?.name ?? '—'
+  }
+  const from = accounts.value?.find(a => a.id === tx.account_id)?.name ?? '—'
+  const to = accounts.value?.find(a => a.id === tx.counterparty_account_id)?.name ?? '—'
+  return `${from} → ${to}`
 }
 
 // ── Transactions tab ──────────────────────────────────────────────────────────
@@ -201,6 +221,7 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
             <option value="">All types</option>
             <option value="income">Income</option>
             <option value="expense">Expense</option>
+            <option value="transfer">Transfer</option>
           </select>
           <select v-model="txAccount" aria-label="Filter by account" @change="txPage = 0" :class="inputClass">
             <option value="">All accounts</option>
@@ -238,8 +259,8 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
                 <td class="px-4 py-3 max-w-[160px]">
                   <p class="truncate text-gray-700 dark:text-gray-300">{{ tx.notes ?? '—' }}</p>
                 </td>
-                <td class="px-4 py-3 text-gray-500 dark:text-gray-400 hidden md:table-cell">
-                  {{ accounts?.find(a => a.id === tx.account_id)?.name ?? '—' }}
+                <td class="px-4 py-3 text-gray-500 dark:text-gray-400 hidden md:table-cell max-w-[200px] truncate" :title="transactionAccountLabel(tx)">
+                  {{ transactionAccountLabel(tx) }}
                 </td>
                 <td class="px-4 py-3 text-gray-500 dark:text-gray-400 hidden lg:table-cell truncate max-w-[120px]">
                   {{ transactionCategoryLabel(tx) }}
@@ -248,8 +269,8 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
                   {{ transactionEnvelopeLabel(tx) }}
                 </td>
                 <td class="px-4 py-3 text-right tabular-nums font-semibold whitespace-nowrap">
-                  <span :class="tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'">
-                    {{ tx.type === 'income' ? '+' : '−' }}{{ fmt(tx.amount, tx.currency) }}
+                  <span :class="txAmountClass(tx)">
+                    {{ txAmountPrefix(tx) }}{{ fmt(tx.amount, tx.currency) }}
                   </span>
                 </td>
                 <td class="px-4 py-3">

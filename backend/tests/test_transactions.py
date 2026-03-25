@@ -100,3 +100,78 @@ def test_transaction_with_category_and_envelope(client: TestClient, account_id: 
     assert res.status_code == 201
     assert res.json()["category_id"] == cat["id"]
     assert res.json()["envelope_id"] == env["id"]
+
+
+def test_create_transfer_between_accounts(client: TestClient):
+    a1 = client.post("/accounts/", json={"name": "From Acc", "currency": "EUR"}).json()
+    a2 = client.post("/accounts/", json={"name": "To Acc", "currency": "EUR"}).json()
+    res = client.post(
+        "/transactions/",
+        json={
+            "account_id": a1["id"],
+            "counterparty_account_id": a2["id"],
+            "date": "2024-06-01",
+            "amount": "75.00",
+            "currency": "EUR",
+            "type": "transfer",
+            "notes": "Move cash",
+        },
+    )
+    assert res.status_code == 201
+    body = res.json()
+    assert body["type"] == "transfer"
+    assert body["counterparty_account_id"] == a2["id"]
+    assert body["envelope_id"] is None
+    assert body["category_id"] is None
+
+
+def test_create_transfer_same_account_returns_422(client: TestClient, account_id: int):
+    res = client.post(
+        "/transactions/",
+        json={
+            "account_id": account_id,
+            "counterparty_account_id": account_id,
+            "date": "2024-06-01",
+            "amount": "10.00",
+            "currency": "EUR",
+            "type": "transfer",
+        },
+    )
+    assert res.status_code == 422
+
+
+def test_create_transfer_currency_mismatch_returns_400(client: TestClient):
+    a1 = client.post("/accounts/", json={"name": "EUR Acc", "currency": "EUR"}).json()
+    a2 = client.post("/accounts/", json={"name": "USD Acc", "currency": "USD"}).json()
+    res = client.post(
+        "/transactions/",
+        json={
+            "account_id": a1["id"],
+            "counterparty_account_id": a2["id"],
+            "date": "2024-06-01",
+            "amount": "10.00",
+            "currency": "EUR",
+            "type": "transfer",
+        },
+    )
+    assert res.status_code == 400
+
+
+def test_list_transactions_includes_transfer_by_counterparty_account(client: TestClient):
+    a1 = client.post("/accounts/", json={"name": "A", "currency": "EUR"}).json()
+    a2 = client.post("/accounts/", json={"name": "B", "currency": "EUR"}).json()
+    client.post(
+        "/transactions/",
+        json={
+            "account_id": a1["id"],
+            "counterparty_account_id": a2["id"],
+            "date": "2024-06-01",
+            "amount": "20.00",
+            "currency": "EUR",
+            "type": "transfer",
+        },
+    )
+    r1 = client.get(f"/transactions/?account_id={a1['id']}")
+    r2 = client.get(f"/transactions/?account_id={a2['id']}")
+    assert r1.json()["total"] == 1
+    assert r2.json()["total"] == 1

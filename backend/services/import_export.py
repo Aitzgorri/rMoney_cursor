@@ -20,7 +20,7 @@ from decimal import Decimal, InvalidOperation
 
 import structlog
 
-from models.finance import Transaction
+from models.finance import Transaction, TransactionType
 from services.default_envelopes import resolve_transaction_envelope_id
 from schemas.import_export import (
     CsvColumnMapping,
@@ -41,18 +41,18 @@ log = structlog.get_logger()
 
 def is_duplicate(tx: TransactionCreate, db) -> bool:
     """Return True if an identical transaction already exists in the database."""
-    return (
-        db.query(Transaction)
-        .filter(
-            Transaction.account_id == tx.account_id,
-            Transaction.date == tx.date,
-            Transaction.amount == tx.amount,
-            Transaction.type == tx.type,
-            Transaction.currency == tx.currency,
-        )
-        .first()
-        is not None
+    q = db.query(Transaction).filter(
+        Transaction.account_id == tx.account_id,
+        Transaction.date == tx.date,
+        Transaction.amount == tx.amount,
+        Transaction.type == tx.type,
+        Transaction.currency == tx.currency,
     )
+    if tx.type == TransactionType.transfer:
+        q = q.filter(Transaction.counterparty_account_id == tx.counterparty_account_id)
+    else:
+        q = q.filter(Transaction.counterparty_account_id.is_(None))
+    return q.first() is not None
 
 
 # ---------------------------------------------------------------------------
@@ -285,6 +285,7 @@ def confirm_import(transactions: list[TransactionCreate], db) -> ImportResultOut
 _EXPORT_FIELDS = [
     "id", "date", "amount", "currency", "type",
     "account_id", "category_id", "envelope_id", "payee_id",
+    "counterparty_account_id",
     "notes", "recurrence_id", "created_at",
 ]
 
@@ -292,6 +293,7 @@ _EXPORT_FIELDS = [
 _IMPORT_FIELDS = {
     "account_id", "date", "amount", "currency", "type",
     "category_id", "envelope_id", "payee_id", "notes", "recurrence_id",
+    "counterparty_account_id",
 }
 
 

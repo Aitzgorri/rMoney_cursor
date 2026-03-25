@@ -17,6 +17,26 @@ export class ApiError extends Error {
   }
 }
 
+/** Turn FastAPI `{ detail: [...] }` JSON into a short line for UI. */
+export function humanizeApiErrorBody(raw: string): string {
+  const t = raw.trim()
+  if (!t.startsWith('{')) return raw
+  try {
+    const data = JSON.parse(t) as { detail?: unknown }
+    const d = data.detail
+    if (typeof d === 'string') return d
+    if (Array.isArray(d)) {
+      const msgs = d
+        .map((item: { msg?: string }) => (item && typeof item.msg === 'string' ? item.msg : null))
+        .filter(Boolean) as string[]
+      if (msgs.length) return msgs.join(' ')
+    }
+  } catch {
+    /* keep raw */
+  }
+  return raw
+}
+
 function baseUrl(): string {
   return useSettingsStore().backendUrl
 }
@@ -35,7 +55,10 @@ export async function apiPost<T>(path: string, body: unknown): Promise<T> {
   })
   if (!res.ok) {
     const detail = await res.text()
-    throw new ApiError(res.status, detail || `POST ${path} failed: ${res.status}`)
+    throw new ApiError(
+      res.status,
+      humanizeApiErrorBody(detail) || `POST ${path} failed: ${res.status}`,
+    )
   }
   return res.json() as Promise<T>
 }
@@ -48,7 +71,10 @@ export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
   })
   if (!res.ok) {
     const detail = await res.text()
-    throw new ApiError(res.status, detail || `PATCH ${path} failed: ${res.status}`)
+    throw new ApiError(
+      res.status,
+      humanizeApiErrorBody(detail) || `PATCH ${path} failed: ${res.status}`,
+    )
   }
   return res.json() as Promise<T>
 }
@@ -57,7 +83,10 @@ export async function apiDelete(path: string): Promise<void> {
   const res = await fetch(`${baseUrl()}${path}`, { method: 'DELETE' })
   if (!res.ok && res.status !== 204) {
     const detail = await res.text()
-    throw new ApiError(res.status, detail || `DELETE ${path} failed: ${res.status}`)
+    throw new ApiError(
+      res.status,
+      humanizeApiErrorBody(detail) || `DELETE ${path} failed: ${res.status}`,
+    )
   }
 }
 
@@ -69,7 +98,10 @@ export async function apiUpload<T>(path: string, formData: FormData): Promise<T>
   })
   if (!res.ok) {
     const detail = await res.text()
-    throw new ApiError(res.status, detail || `POST ${path} failed: ${res.status}`)
+    throw new ApiError(
+      res.status,
+      humanizeApiErrorBody(detail) || `POST ${path} failed: ${res.status}`,
+    )
   }
   return res.json() as Promise<T>
 }
@@ -94,9 +126,11 @@ export interface RecentTransaction {
   date: string
   amount: string
   currency: string
-  type: 'income' | 'expense'
+  type: 'income' | 'expense' | 'transfer'
   notes: string | null
   account_name: string
+  /** Present when `type` is `transfer` (destination account). */
+  counterparty_account_name?: string | null
   category_name: string | null
   envelope_name: string | null
   payee_name: string | null
@@ -144,12 +178,14 @@ export interface TransactionCreate {
   date: string
   amount: string
   currency: string
-  type: 'income' | 'expense'
+  type: 'income' | 'expense' | 'transfer'
   notes?: string | null
   category_id?: number | null
   envelope_id?: number | null
   payee_id?: number | null
   recurrence_id?: number | null
+  /** Required when `type` is `transfer`. */
+  counterparty_account_id?: number | null
 }
 
 export interface TransactionOut extends TransactionCreate {

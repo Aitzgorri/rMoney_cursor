@@ -2,6 +2,7 @@ import datetime as dt
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from database import get_db
@@ -25,6 +26,25 @@ def _get_or_404(transaction_id: int, db: Session) -> Transaction:
     return tx
 
 
+def _validate_transfer_accounts(
+    db: Session, account_id: int, counterparty_id: int, currency: str
+) -> None:
+    from_acc = db.get(Account, account_id)
+    cp_acc = db.get(Account, counterparty_id)
+    if from_acc is None or cp_acc is None:
+        raise HTTPException(status_code=404, detail="Account not found")
+    if from_acc.currency != cp_acc.currency:
+        raise HTTPException(
+            status_code=400,
+            detail="Transfer requires both accounts to use the same currency",
+        )
+    if from_acc.currency != currency:
+        raise HTTPException(
+            status_code=400,
+            detail="Transaction currency must match both accounts",
+        )
+
+
 @router.get("/", response_model=TransactionListOut)
 async def list_transactions(
     account_id: int | None = None,
@@ -42,7 +62,12 @@ async def list_transactions(
     q = db.query(Transaction)
 
     if account_id is not None:
-        q = q.filter(Transaction.account_id == account_id)
+        q = q.filter(
+            or_(
+                Transaction.account_id == account_id,
+                Transaction.counterparty_account_id == account_id,
+            )
+        )
     if type is not None:
         q = q.filter(Transaction.type == type)
     if category_id is not None:
@@ -70,6 +95,11 @@ async def create_transaction(
 ) -> Transaction:
     if db.get(Account, data.account_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
+
+    if data.type == TransactionType.transfer:
+        _validate_transfer_accounts(
+            db, data.account_id, data.counterparty_account_id, data.currency
+        )
 
     payload = data.model_dump()
     payload["envelope_id"] = resolve_transaction_envelope_id(
@@ -100,12 +130,36 @@ async def update_transaction(
     if "account_id" in updates and db.get(Account, updates["account_id"]) is None:
         raise HTTPException(status_code=404, detail="Account not found")
 
+    if "counterparty_account_id" in updates:
+        cp = updates["counterparty_account_id"]
+        if cp is not None and db.get(Account, cp) is None:
+            raise HTTPException(status_code=404, detail="Account not found")
+
     for field, value in updates.items():
         setattr(tx, field, value)
 
-    merged_type = updates.get("type", tx.type)
-    if tx.envelope_id is None:
-        tx.envelope_id = resolve_transaction_envelope_id(db, merged_type, None)
+    if tx.type == TransactionType.transfer:
+        if tx.counterparty_account_id is None:
+            raise HTTPException(
+                status_code=400,
+                detail="Transfer requires counterparty_account_id",
+            )
+        if tx.counterparty_account_id == tx.account_id:
+            raise HTTPException(
+                status_code=400,
+                detail="transfer source and destination accounts must differ",
+            )
+        _validate_transfer_accounts(
+            db, tx.account_id, tx.counterparty_account_id, tx.currency
+        )
+        tx.category_id = None
+        tx.envelope_id = None
+        tx.payee_id = None
+        tx.recurrence_id = None
+    else:
+        tx.counterparty_account_id = None
+        if tx.envelope_id is None:
+            tx.envelope_id = resolve_transaction_envelope_id(db, tx.type, None)
 
     db.commit()
     db.refresh(tx)
@@ -120,3 +174,4 @@ async def delete_transaction(
     db.delete(tx)
     db.commit()
     log.info("transaction_deleted", id=transaction_id)
+

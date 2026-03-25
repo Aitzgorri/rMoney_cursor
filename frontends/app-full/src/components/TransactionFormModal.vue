@@ -27,10 +27,11 @@ const today = new Date().toISOString().slice(0, 10)
 // ── Form ──────────────────────────────────────────────────────────────────────
 const form = ref({
   account_id: 0,
+  counterparty_account_id: null as number | null,
   date: today,
   amount: '',
   currency: 'EUR',
-  type: 'expense' as 'income' | 'expense',
+  type: 'expense' as 'income' | 'expense' | 'transfer',
   category_id: null as number | null,
   envelope_id: null as number | null,
   recurrence_id: null as number | null,
@@ -40,10 +41,29 @@ const form = ref({
 // Payee is handled as a name string; resolved to ID on submit.
 const payeeName = ref('')
 
-// Filtered categories by current type.
+// Filtered categories by current type (transfers do not use categories).
 const filteredCategories = computed(() =>
-  props.categories.filter(c => c.type === form.value.type),
+  form.value.type === 'transfer'
+    ? []
+    : props.categories.filter(c => c.type === form.value.type),
 )
+
+const transferToChoices = computed(() =>
+  props.accounts.filter(a => a.id !== form.value.account_id),
+)
+
+function ensureTransferCounterparty() {
+  if (form.value.type !== 'transfer') return
+  const choices = transferToChoices.value
+  const cp = form.value.counterparty_account_id
+  if (!choices.length) {
+    form.value.counterparty_account_id = null
+    return
+  }
+  if (cp === null || cp === form.value.account_id || !choices.some(a => a.id === cp)) {
+    form.value.counterparty_account_id = choices[0]!.id
+  }
+}
 
 const envelopesTreeRows = computed(() => flattenEnvelopesTree(props.envelopes))
 
@@ -54,6 +74,7 @@ watch(() => props.open, (v) => {
     const tx = props.item
     form.value = {
       account_id: tx.account_id,
+      counterparty_account_id: tx.counterparty_account_id ?? null,
       date: tx.date,
       amount: tx.amount,
       currency: tx.currency,
@@ -68,6 +89,7 @@ watch(() => props.open, (v) => {
   } else {
     form.value = {
       account_id: props.accounts[0]?.id ?? 0,
+      counterparty_account_id: null,
       date: today,
       amount: '',
       currency: props.accounts[0]?.currency ?? 'EUR',
@@ -79,15 +101,27 @@ watch(() => props.open, (v) => {
     }
     payeeName.value = ''
   }
+  ensureTransferCounterparty()
 })
 
 watch(() => form.value.account_id, (id) => {
   const acc = props.accounts.find(a => a.id === id)
   if (acc) form.value.currency = acc.currency
+  ensureTransferCounterparty()
 })
 
 // Clear category when type changes (avoid income category on expense).
-watch(() => form.value.type, () => { form.value.category_id = null })
+watch(() => form.value.type, (t) => {
+  form.value.category_id = null
+  if (t === 'transfer') {
+    payeeName.value = ''
+    form.value.recurrence_id = null
+    form.value.envelope_id = null
+    ensureTransferCounterparty()
+  } else {
+    form.value.counterparty_account_id = null
+  }
+})
 
 // ── Resolve or create payee ───────────────────────────────────────────────────
 async function resolvePayeeId(): Promise<number | null> {
@@ -101,13 +135,52 @@ async function resolvePayeeId(): Promise<number | null> {
 }
 
 // ── Mutation ──────────────────────────────────────────────────────────────────
+const submitDisabled = computed(() => {
+  if (!form.value.amount || form.value.account_id === 0) return true
+  if (form.value.type === 'transfer') {
+    return (
+      !form.value.counterparty_account_id
+      || form.value.counterparty_account_id === form.value.account_id
+      || transferToChoices.value.length === 0
+    )
+  }
+  return false
+})
+
 const { mutate, isPending } = useMutation({
   mutationFn: async () => {
-    const payee_id = await resolvePayeeId()
+    const payee_id = form.value.type === 'transfer' ? null : await resolvePayeeId()
+    const amount = String(Number(form.value.amount).toFixed(6))
+    const notes = form.value.notes || null
+    if (form.value.type === 'transfer') {
+      const payload = {
+        account_id: form.value.account_id,
+        counterparty_account_id: form.value.counterparty_account_id,
+        date: form.value.date,
+        amount,
+        currency: form.value.currency,
+        type: 'transfer' as const,
+        notes,
+        category_id: null,
+        envelope_id: null,
+        payee_id: null,
+        recurrence_id: null,
+      }
+      return props.item
+        ? apiPatch<TransactionOut>(`/transactions/${props.item.id}`, payload)
+        : apiPost<TransactionOut>('/transactions/', payload)
+    }
     const payload = {
-      ...form.value,
-      amount: String(Number(form.value.amount).toFixed(6)),
-      notes: form.value.notes || null,
+      account_id: form.value.account_id,
+      counterparty_account_id: null,
+      date: form.value.date,
+      amount,
+      currency: form.value.currency,
+      type: form.value.type,
+      notes,
+      category_id: form.value.category_id,
+      envelope_id: form.value.envelope_id,
+      recurrence_id: form.value.recurrence_id,
       payee_id,
     }
     return props.item
@@ -144,13 +217,16 @@ const inputClass = 'w-full rounded-xl border border-gray-200 dark:border-gray-70
 
         <form v-else @submit.prevent="mutate()" class="space-y-4">
           <!-- Type toggle -->
-          <div class="flex gap-2 p-1 bg-gray-100 dark:bg-gray-800 rounded-xl">
+          <div class="flex gap-1.5 p-1 bg-gray-100 dark:bg-gray-800 rounded-xl">
             <button type="button" @click="form.type = 'expense'"
-              class="flex-1 py-2 rounded-lg text-sm font-semibold transition-colors"
+              class="flex-1 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors"
               :class="form.type === 'expense' ? 'bg-white dark:bg-gray-700 text-red-600 dark:text-red-400 shadow-sm' : 'text-gray-500'">Expense</button>
             <button type="button" @click="form.type = 'income'"
-              class="flex-1 py-2 rounded-lg text-sm font-semibold transition-colors"
+              class="flex-1 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors"
               :class="form.type === 'income' ? 'bg-white dark:bg-gray-700 text-emerald-600 dark:text-emerald-400 shadow-sm' : 'text-gray-500'">Income</button>
+            <button type="button" @click="form.type = 'transfer'"
+              class="flex-1 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors"
+              :class="form.type === 'transfer' ? 'bg-white dark:bg-gray-700 text-indigo-600 dark:text-indigo-400 shadow-sm' : 'text-gray-500'">Transfer</button>
           </div>
 
           <!-- Amount + currency -->
@@ -160,8 +236,31 @@ const inputClass = 'w-full rounded-xl border border-gray-200 dark:border-gray-70
             <span class="px-3 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 text-sm font-mono font-semibold text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700 shrink-0">{{ form.currency }}</span>
           </div>
 
-          <!-- Account + Date -->
-          <div class="grid grid-cols-2 gap-3">
+          <!-- Transfer: From / To + Date -->
+          <template v-if="form.type === 'transfer'">
+            <p v-if="accounts.length < 2" class="text-sm text-amber-600 dark:text-amber-400">
+              Add at least two accounts to move money between them.
+            </p>
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">From</label>
+              <select v-model="form.account_id" :class="inputClass">
+                <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
+              </select>
+            </div>
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">To</label>
+              <select v-model="form.counterparty_account_id" :disabled="transferToChoices.length === 0" :class="inputClass">
+                <option v-for="a in transferToChoices" :key="a.id" :value="a.id">{{ a.name }}</option>
+              </select>
+            </div>
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Date</label>
+              <input v-model="form.date" type="date" :class="inputClass" required />
+            </div>
+          </template>
+
+          <!-- Income / expense: Account + Date -->
+          <div v-else class="grid grid-cols-2 gap-3">
             <div class="space-y-1.5">
               <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Account</label>
               <select v-model="form.account_id" :class="inputClass">
@@ -175,7 +274,7 @@ const inputClass = 'w-full rounded-xl border border-gray-200 dark:border-gray-70
           </div>
 
           <!-- Payee (autocomplete) -->
-          <div class="space-y-1.5">
+          <div v-if="form.type !== 'transfer'" class="space-y-1.5">
             <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Payee <span class="normal-case font-normal">(optional)</span></label>
             <input v-model="payeeName" list="payee-list" :class="inputClass" placeholder="Type or select…" autocomplete="off" />
             <datalist id="payee-list">
@@ -184,7 +283,7 @@ const inputClass = 'w-full rounded-xl border border-gray-200 dark:border-gray-70
           </div>
 
           <!-- Category + Envelope -->
-          <div class="grid grid-cols-2 gap-3">
+          <div v-if="form.type !== 'transfer'" class="grid grid-cols-2 gap-3">
             <div class="space-y-1.5">
               <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Category</label>
               <select v-model="form.category_id" :class="inputClass">
@@ -210,7 +309,7 @@ const inputClass = 'w-full rounded-xl border border-gray-200 dark:border-gray-70
           </div>
 
           <!-- Recurrence -->
-          <div class="space-y-1.5">
+          <div v-if="form.type !== 'transfer'" class="space-y-1.5">
             <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Recurrence <span class="normal-case font-normal">(optional)</span></label>
             <select v-model="form.recurrence_id" :class="inputClass">
               <option :value="null">— none —</option>
@@ -219,10 +318,14 @@ const inputClass = 'w-full rounded-xl border border-gray-200 dark:border-gray-70
           </div>
 
           <p v-if="errorMsg" class="text-sm text-red-500">{{ errorMsg }}</p>
-          <button type="submit" :disabled="!form.amount || form.account_id === 0 || isPending"
+          <button type="submit" :disabled="submitDisabled || isPending"
             class="w-full py-3 rounded-xl font-semibold text-sm text-white transition-colors disabled:opacity-50"
-            :class="form.type === 'income' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-red-500 hover:bg-red-600'">
-            {{ isPending ? 'Saving…' : item ? 'Save Changes' : `Add ${form.type === 'income' ? 'Income' : 'Expense'}` }}
+            :class="form.type === 'income'
+              ? 'bg-emerald-600 hover:bg-emerald-700'
+              : form.type === 'transfer'
+                ? 'bg-indigo-600 hover:bg-indigo-700'
+                : 'bg-red-500 hover:bg-red-600'">
+            {{ isPending ? 'Saving…' : item ? 'Save Changes' : form.type === 'transfer' ? 'Add transfer' : `Add ${form.type === 'income' ? 'Income' : 'Expense'}` }}
           </button>
         </form>
       </div>

@@ -61,8 +61,10 @@ def backfill_null_transaction_envelopes(session: Session) -> None:
 
 def resolve_transaction_envelope_id(
     session: Session, tx_type: TransactionType, envelope_id: int | None
-) -> int:
-    """Map ``None`` to the correct system envelope id for the transaction type."""
+) -> int | None:
+    """Map ``None`` to the correct system envelope id for income/expense; transfers stay uncategorised."""
+    if tx_type == TransactionType.transfer:
+        return None
     if envelope_id is not None:
         return envelope_id
     ids = get_default_envelope_ids(session)
