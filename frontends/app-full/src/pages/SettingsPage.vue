@@ -10,6 +10,14 @@ import { useRouter } from 'vue-router'
 import { useSettingsStore } from '@/stores/settings'
 import { useAppStore } from '@/stores/app'
 import {
+  useDashboardUiStore,
+  RECENT_TX_COLUMN_ORDER,
+  RECENT_TX_COLUMN_LABELS,
+  RECENT_TX_MIN_WIDTH_OPTIONS,
+  type RecentTxColumnId,
+  type RecentTxColumnMinWidth,
+} from '@/stores/dashboardUi'
+import {
   apiGet, apiPost, apiPatch, apiUpload, getBaseUrl,
   type AppSettingOut, type BackendInfoOut, type BackupOut,
   type BackupListItem, type AccountOut, type ImportPreviewOut,
@@ -20,7 +28,13 @@ import { applyThemeClass } from '@/composables/useThemeClass'
 const router   = useRouter()
 const store    = useSettingsStore()
 const appStore = useAppStore()
+const dashboardUi = useDashboardUiStore()
 const qc       = useQueryClient()
+
+function onRecentTxColumnChange(id: RecentTxColumnId, e: Event) {
+  const v = (e.target as HTMLSelectElement).value as RecentTxColumnMinWidth
+  dashboardUi.setRecentTxTableColumn(id, v)
+}
 
 // ── Tabs ──────────────────────────────────────────────────────────────────────
 type Tab = 'general' | 'data' | 'connection' | 'about'
@@ -324,6 +338,49 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
                 <CheckCircle v-if="generalSaved" class="w-4 h-4" />
                 <Loader v-else-if="savingGeneral" class="w-4 h-4 animate-spin" />
                 {{ generalSaved ? 'Saved!' : savingGeneral ? 'Saving…' : 'Save preferences' }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Dashboard: recent transactions table columns -->
+          <div :class="[card, section]">
+            <div class="px-5 py-4">
+              <p class="font-semibold text-sm text-gray-900 dark:text-gray-100">Recent transactions table</p>
+              <p class="text-xs text-gray-400 mt-0.5">
+                Applies to the Dashboard table from tablet width upward (Tailwind <span class="font-mono">md</span> / <span class="font-mono">lg</span> / <span class="font-mono">xl</span>). Each column uses the smallest breakpoint at which it appears. Saved on this device only.
+              </p>
+            </div>
+            <div class="px-5 py-5 space-y-3">
+              <div
+                v-for="colId in RECENT_TX_COLUMN_ORDER"
+                :key="colId"
+                class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-4"
+              >
+                <label
+                  :for="`rtx-col-${colId}`"
+                  class="text-sm text-gray-700 dark:text-gray-200 sm:w-44 shrink-0"
+                >
+                  {{ RECENT_TX_COLUMN_LABELS[colId] }}
+                </label>
+                <select
+                  :id="`rtx-col-${colId}`"
+                  :value="dashboardUi.recentTxTableColumns[colId]"
+                  :class="inputClass"
+                  class="sm:flex-1 sm:min-w-0"
+                  :aria-label="`Recent transactions: ${RECENT_TX_COLUMN_LABELS[colId]} column visibility`"
+                  @change="onRecentTxColumnChange(colId, $event)"
+                >
+                  <option
+                    v-for="opt in RECENT_TX_MIN_WIDTH_OPTIONS"
+                    :key="opt.value"
+                    :value="opt.value"
+                  >
+                    {{ opt.label }}
+                  </option>
+                </select>
+              </div>
+              <button type="button" :class="btnOutline" class="mt-1" @click="dashboardUi.resetRecentTxTableColumns()">
+                Reset columns to defaults
               </button>
             </div>
           </div>
