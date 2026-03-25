@@ -42,13 +42,15 @@ const rtxDragFrom = ref<number | null>(null)
 const rtxDragOver = ref<number | null>(null)
 /** Order at pointerdown; indices stay stable while the live preview reorders. */
 const rtxOrderSnapshot = ref<RecentTxColumnId[] | null>(null)
-/** List root for row-geometry hit testing (stationary rows only; see `rtxDragTargetColIdAtClientY`). */
+/** List root for row-geometry hit testing (see `rtxDragTargetColIdAtClientY`). */
 const rtxColumnListRef = ref<HTMLElement | null>(null)
 let rtxReorderAbort: AbortController | null = null
 
 /**
- * Which column row the pointer is in, from Y vs row bottoms. Uses only stationary rows (excludes the dragged
- * row) so the moving card’s rect does not reassign the same Y to different columns (flicker).
+ * Target column from pointer Y: first row (by visual top) whose bottom is below Y.
+ * Includes the dragged row. If Y lies inside the dragged row, use the row’s vertical midpoint to pick the
+ * neighbour above or below — excluding the dragged row made the band under that card map to the next row
+ * and skipped a snapshot index (e.g. 3 → 5).
  */
 function rtxDragTargetColIdAtClientY(clientY: number): RecentTxColumnId | null {
   const root = rtxColumnListRef.value
@@ -58,25 +60,36 @@ function rtxDragTargetColIdAtClientY(clientY: number): RecentTxColumnId | null {
   const draggedId = snap[from]
 
   const all = Array.from(root.querySelectorAll<HTMLElement>('li[data-rtx-col-id]'))
-  const stationary = all.filter((el) => el.dataset.rtxColId !== draggedId)
-  if (stationary.length === 0) return draggedId
+  if (all.length === 0) return null
 
-  const paired = stationary.map((el) => ({
-    el,
-    rect: el.getBoundingClientRect(),
-  }))
+  type Pair = { el: HTMLElement; id: RecentTxColumnId; rect: DOMRect }
+  const paired: Pair[] = []
+  for (const el of all) {
+    const raw = el.dataset.rtxColId
+    if (raw === undefined || !isRecentTxColumnId(raw)) continue
+    paired.push({ el, id: raw, rect: el.getBoundingClientRect() })
+  }
+  if (paired.length === 0) return null
   paired.sort((a, b) => a.rect.top - b.rect.top)
 
-  for (let i = 0; i < paired.length; i++) {
-    if (clientY < paired[i].rect.bottom) {
-      const raw = paired[i].el.dataset.rtxColId
-      if (raw !== undefined && isRecentTxColumnId(raw)) return raw
-      return null
+  let i = 0
+  for (; i < paired.length; i++) {
+    if (clientY < paired[i].rect.bottom) break
+  }
+  if (i >= paired.length) i = paired.length - 1
+
+  let targetId = paired[i].id
+  if (targetId === draggedId) {
+    const r = paired[i].rect
+    const midY = r.top + r.height / 2
+    if (clientY < midY && i > 0) {
+      targetId = paired[i - 1].id
+    } else if (clientY >= midY && i < paired.length - 1) {
+      targetId = paired[i + 1].id
     }
   }
-  const raw = paired[paired.length - 1].el.dataset.rtxColId
-  if (raw !== undefined && isRecentTxColumnId(raw)) return raw
-  return null
+
+  return targetId
 }
 
 function rtxApplyDragOverFromClientY(clientY: number) {
