@@ -38,9 +38,11 @@ function setFinanceTab(id: Tab) {
   activeTab.value = id
 }
 
-function categoryOrEnvelopeLabel(tx: TransactionOut): string {
-  const catName = categories.value?.find(c => c.id === tx.category_id)?.name
-  if (catName) return catName
+function transactionCategoryLabel(tx: TransactionOut): string {
+  return categories.value?.find(c => c.id === tx.category_id)?.name ?? '—'
+}
+
+function transactionEnvelopeLabel(tx: TransactionOut): string {
   const env = envelopes.value?.find(e => e.id === tx.envelope_id)
   return env ? envelopeLabel(env) : '—'
 }
@@ -225,6 +227,7 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
                 <th class="px-4 py-2.5 text-left font-medium">Notes / Payee</th>
                 <th class="px-4 py-2.5 text-left font-medium hidden md:table-cell">Account</th>
                 <th class="px-4 py-2.5 text-left font-medium hidden lg:table-cell">Category</th>
+                <th class="px-4 py-2.5 text-left font-medium hidden lg:table-cell">Envelope</th>
                 <th class="px-4 py-2.5 text-right font-medium">Amount</th>
                 <th class="px-4 py-2.5 w-16"></th>
               </tr>
@@ -239,7 +242,10 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
                   {{ accounts?.find(a => a.id === tx.account_id)?.name ?? '—' }}
                 </td>
                 <td class="px-4 py-3 text-gray-500 dark:text-gray-400 hidden lg:table-cell truncate max-w-[120px]">
-                  {{ categoryOrEnvelopeLabel(tx) }}
+                  {{ transactionCategoryLabel(tx) }}
+                </td>
+                <td class="px-4 py-3 text-gray-500 dark:text-gray-400 hidden lg:table-cell truncate max-w-[140px]">
+                  {{ transactionEnvelopeLabel(tx) }}
                 </td>
                 <td class="px-4 py-3 text-right tabular-nums font-semibold whitespace-nowrap">
                   <span :class="tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'">

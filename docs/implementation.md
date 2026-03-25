@@ -451,7 +451,7 @@ The app uses an in-app notification approach — no code signing, no auto-instal
 
 ## Phase 15 — Enhancements
 
-**Status:** 🔄 In progress — items **1–2** (hierarchy + default envelopes) implemented; items **3–4** (category column labelling, Dashboard transaction modal parity) pending
+**Status:** 🔄 In progress — items **1–3** implemented; item **4** (Dashboard transaction modal parity with Finance) pending
 
 **Goal**: Specify needed features in detail
 
@@ -486,7 +486,7 @@ The app uses an in-app notification approach — no code signing, no auto-instal
 
 - `src/api/client.ts` — `EnvelopeOut` (`parent_id`, **`display_path` optional**, **`system_role` optional**); `EnvelopeDeletionImpactOut` / `EnvelopeDeletionItem` for `GET …/deletion-impact`.
 - `src/utils/envelopes.ts` — **`flattenEnvelopesTree`** (depth-first, siblings A–Z by **local name**); **`envelopeTreeSegment`** for indented row text; **`indentedEnvelopeOptionLabel`** / **`parentEnvelopeChoicesTree`** for modal `<select>`s; **`orderEnvelopeBudgetRows`** for budget tables + dashboard widget; **`envelopeLabel`** for full display path (transaction column, delete copy, aria).
-- `FinancePage.vue` — **Envelopes** tab: tree list with **`envelopeTreeSegment`** + indent; **Transactions** column uses **`envelopeLabel`** for full path; **Built-in** label instead of delete when `system_role` is set; **`requestDeleteEnvelope`** (subtree **`ConfirmDialog`**, cascade delete when needed) only for non-system rows.
+- `FinancePage.vue` — **Envelopes** tab: tree list with **`envelopeTreeSegment`** + indent; **Transactions** table: **Category** column shows category name only; **Envelope** column uses **`envelopeLabel`** (display path); **Built-in** label instead of delete when `system_role` is set; **`requestDeleteEnvelope`** (subtree **`ConfirmDialog`**, cascade delete when needed) only for non-system rows.
 - `ConfirmDialog.vue` — optional **`title`** prop; message uses **`whitespace-pre-line`** so multi-line deletion lists render correctly.
 - `EnvelopeFormModal.vue`, `TransactionFormModal.vue`, `PlanFormModal.vue` — envelope/parent `<select>`s use **`flattenEnvelopesTree`** + **`indentedEnvelopeOptionLabel`** (NBSP indent); **`BudgetPage.vue`** plan groups and vs-actual table use tree order + indent.
 - `AppLayout.vue` — `min-h-0` on the main column / `<main>` so nested routes (Finance, Dashboard) get a bounded height and content is visible.
@@ -500,7 +500,9 @@ The app uses an in-app notification approach — no code signing, no auto-instal
    - **Startup backfill**: existing rows with ``envelope_id IS NULL`` are updated to the appropriate default.
    - **DELETE** a system envelope → **409**; **PATCH** ``parent_id`` to non-null on a system envelope → **400** (must stay top-level). Names may still be patched.
    - **Frontend**: ``EnvelopeOut.system_role``; Finance Envelopes list shows **Built-in** instead of delete for system rows.
-3. Verify whether any transaction category heading shows category or envelope. If it is called category it shall show category, not envelope
+3. ✅ **Category vs envelope column labels** — Any UI column titled **Category** shows the transaction’s **category** only (never the envelope as a fallback). **Envelope** is a separate column where needed.
+   - **`FinancePage.vue`** (transactions tab): replaced combined category/envelope cell with **`transactionCategoryLabel`** + **`transactionEnvelopeLabel`**; added **Envelope** column (`lg+`).
+   - **`DashboardPage.vue`** (recent transactions table): **Category** uses `category_name` only; **Envelope** column (`lg+`) uses `envelope_name` (API display path).
 4. In Dashboard page align the new transaction modal to have same form as the modal in Finance page
 
 ---

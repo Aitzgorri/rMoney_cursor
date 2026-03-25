@@ -291,6 +291,7 @@ function budgetPct(used: unknown): number {
                 <th class="px-5 py-2.5 text-left font-medium">Notes</th>
                 <th class="px-5 py-2.5 text-left font-medium">Account</th>
                 <th class="px-5 py-2.5 text-left font-medium">Category</th>
+                <th class="px-5 py-2.5 text-left font-medium hidden lg:table-cell">Envelope</th>
                 <th class="px-5 py-2.5 text-right font-medium">Amount</th>
               </tr>
             </thead>
@@ -310,7 +311,10 @@ function budgetPct(used: unknown): number {
                   {{ tx.account_name }}
                 </td>
                 <td class="px-5 py-3 text-gray-500 dark:text-gray-400 truncate">
-                  {{ tx.category_name ?? tx.envelope_name ?? '—' }}
+                  {{ tx.category_name ?? '—' }}
+                </td>
+                <td class="px-5 py-3 text-gray-500 dark:text-gray-400 truncate hidden lg:table-cell">
+                  {{ tx.envelope_name ?? '—' }}
                 </td>
                 <td class="px-5 py-3 text-right tabular-nums font-semibold whitespace-nowrap">
                   <span :class="tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'">
