@@ -17,6 +17,10 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 | 3 | [Category vs envelope column labels](#phase-15-3-category-vs-envelope-column-labels) | ✅ Implemented | `feature/phase-15-envelope-ui` | `8ec1f7e` | 2026-03-25 |
 | 4 | [Account transfers](#phase-15-4-account-transfers) | ✅ Implemented | `feature/phase-15-envelope-ui` | `8a123ae` | 2026-03-25 |
 | 5 | [Dashboard transaction modal parity with Finance](#phase-15-5-dashboard-transaction-modal-parity-with-finance) | ⬜ Not implemented | — | — | — |
+| 6 | [Same category names for income and expense](#phase-15-6-same-category-names-for-income-and-expense) | ⬜ Not implemented | — | — | — |
+| 7 | [Category indentation](#phase-15-7-category-indentation) | ⬜ Not implemented | — | — | — |
+| 8 | [Income and expense categories settings column separation](#phase-15-8-income-and-expense-categories-settings-column-separation) | ⬜ Not implemented | — | — | — |
+| 9 | [Add default categories](#phase-15-9-add-default-categories) | ⬜ Not implemented | — | — | — |
 
 ---
 
@@ -24,15 +28,15 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 
 ### Phase 15 — 1. Hierarchical envelopes
 
-**Name:** Hierarchical envelopes  
+**Name:** Hierarchical envelopes
 
 **Description:** Users can organise envelopes in a tree (optional parent per envelope), delete safely with clear impact, and see consistent display paths everywhere (API, Finance, Dashboard). Subtree delete is explicit and confirmed; leaves delete with a simple confirm.
 
-**Status:** ✅ Implemented  
+**Status:** ✅ Implemented
 
-**Branch:** `feature/phase-15-envelope-ui`  
-**Commit:** `1b3aa57`  
-**Committed:** 2026-03-22  
+**Branch:** `feature/phase-15-envelope-ui`
+**Commit:** `1b3aa57`
+**Committed:** 2026-03-22
 
 **Implementation details**
 
@@ -75,15 +79,15 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 
 ### Phase 15 — 2. Default envelopes
 
-**Name:** Default envelopes  
+**Name:** Default envelopes
 
 **Description:** Every income/expense transaction gets a sensible default envelope when none is chosen: built-in **Undistributed income** and **General expenses** system roots, seeded at startup, enforced in API and import, with safe rules for editing or deleting those system rows.
 
-**Status:** ✅ Implemented  
+**Status:** ✅ Implemented
 
-**Branch:** `feature/phase-15-envelope-ui`  
-**Commit:** `39e2a08`  
-**Committed:** 2026-03-22  
+**Branch:** `feature/phase-15-envelope-ui`
+**Commit:** `39e2a08`
+**Committed:** 2026-03-22
 
 **Implementation details**
 
@@ -99,15 +103,15 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 
 ### Phase 15 — 3. Category vs envelope column labels
 
-**Name:** Category vs envelope column labels  
+**Name:** Category vs envelope column labels
 
 **Description:** Columns named **Category** must show only the transaction category, never the envelope as a fallback. **Envelope** is its own column wherever the UI shows both concepts.
 
-**Status:** ✅ Implemented  
+**Status:** ✅ Implemented
 
-**Branch:** `feature/phase-15-envelope-ui`  
-**Commit:** `8ec1f7e`  
-**Committed:** 2026-03-25  
+**Branch:** `feature/phase-15-envelope-ui`
+**Commit:** `8ec1f7e`
+**Committed:** 2026-03-25
 
 **Implementation details**
 
@@ -118,15 +122,15 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 
 ### Phase 15 — 4. Account transfers
 
-**Name:** Account transfers  
+**Name:** Account transfers
 
 **Description:** Users can record a **transfer** between two accounts (same currency), alongside income and expense. Balances and lists reflect money leaving one account and arriving at the other; transfers do not use budget envelopes.
 
-**Status:** ✅ Implemented  
+**Status:** ✅ Implemented
 
-**Branch:** `feature/phase-15-envelope-ui`  
-**Commit:** `8a123ae`  
-**Committed:** 2026-03-25  
+**Branch:** `feature/phase-15-envelope-ui`
+**Commit:** `8a123ae`
+**Committed:** 2026-03-25
 
 **Implementation details**
 
@@ -138,15 +142,87 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 
 ### Phase 15 — 5. Dashboard transaction modal parity with Finance
 
-**Name:** Dashboard transaction modal parity with Finance  
+**Name:** Dashboard transaction modal parity with Finance
 
 **Description:** The flow on the Dashboard to add or edit a transaction should expose the **same fields and behaviour** as the full transaction modal on the Finance page (categories, envelopes, payee, recurrence, transfer, etc.), not a reduced “quick add” only.
 
-**Status:** ⬜ Not implemented  
+**Status:** ⬜ Not implemented
 
-**Branch:** —  
-**Commit:** —  
-**Committed:** —  
+**Branch:** —
+**Commit:** —
+**Committed:** —
+
+**Implementation details**
+
+- *None yet — tracked in [`implementation.md`](implementation.md) Phase 15 checklist.*
+
+---
+
+### Phase 15 — 6. Same category names for income and expense
+
+**Name:** Same category names for income and expense
+
+**Description:** As user I want to be able to set up categories with the same name for expense category and income category. Within income categories and expense categories there must not be categories with the same name
+
+**Status:** ⬜ Not implemented
+
+**Branch:** —
+**Commit:** —
+**Committed:** —
+
+**Implementation details**
+
+- *None yet — tracked in [`implementation.md`](implementation.md) Phase 15 checklist.*
+
+---
+
+### Phase 15 — 7. Category indentation
+
+**Name:** Category indentation
+
+**Description:** As user I want to be able to set up sub-categories and see them with indentation in lists and reports, in the same way as in case of the envelopes.
+
+**Status:** ⬜ Not implemented
+
+**Branch:** —
+**Commit:** —
+**Committed:** —
+
+**Implementation details**
+
+- *None yet — tracked in [`implementation.md`](implementation.md) Phase 15 checklist.*
+
+---
+
+# Phase 15 — 8. Income and expense categories settings column separation
+
+**Name:** Income and expense categories settings column separation
+
+**Description:** As user I want to see in the Settings page the income and expense categories separated in two separate columns.
+
+**Status:** ⬜ Not implemented
+
+**Branch:** —
+**Commit:** —
+**Committed:** —
+
+**Implementation details**
+
+- *None yet — tracked in [`implementation.md`](implementation.md) Phase 15 checklist.*
+
+---
+
+### Phase 15 — 9. Add default categories
+
+**Name:** Add default categories
+
+**Description:** As user I want to have with a fresh app installation default categories. These default categories shall be for expense: Car, Household and Miscellaneous. For income Employment, Rental and Other. Car shall have sub-categories Maintenance, Charging and Gasoline. Employment shall have sub-categories salary, bonus and Travel compensation.
+
+**Status:** ⬜ Not implemented
+
+**Branch:** —
+**Commit:** —
+**Committed:** —
 
 **Implementation details**
 
