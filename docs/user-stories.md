@@ -19,7 +19,7 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 | 5 | [Dashboard transaction modal parity with Finance](#phase-15-5-dashboard-transaction-modal-parity-with-finance) | ✅ Implemented | `feature/phase-15-envelope-ui` | `b5752d1` | 2026-03-26 |
 | 6 | [Same category names for income and expense](#phase-15-6-same-category-names-for-income-and-expense) | ✅ Implemented | `feature/phase-15-envelope-ui` | `8fb52d7` | 2026-03-26 |
 | 7 | [Category indentation](#phase-15-7-category-indentation) | ✅ Implemented | `feature/phase-15-envelope-ui` | `c7a054e` | 2026-03-26 |
-| 8 | [Income and expense categories settings column separation](#phase-15-8-income-and-expense-categories-settings-column-separation) | ⬜ Not implemented | — | — | — |
+| 8 | [Income and expense categories settings column separation](#phase-15-8-income-and-expense-categories-settings-column-separation) | ✅ Implemented | `feature/phase-15-envelope-ui` | — | — |
 | 9 | [Add default categories](#phase-15-9-add-default-categories) | ⬜ Not implemented | — | — | — |
 
 ---
@@ -209,17 +209,18 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 
 **Name:** Income and expense categories settings column separation
 
-**Description:** As user I want to see in the Settings page the income and expense categories separated in two separate columns.
+**Description:** As user I want to see in the Finance page the income and expense categories separated in two separate columns.
 
-**Status:** ⬜ Not implemented
+**Status:** ✅ Implemented
 
-**Branch:** —
-**Commit:** —
-**Committed:** —
+**Branch:** `feature/phase-15-envelope-ui`
+**Commit:** — *(fill after commit)*
+**Committed:** — *(fill after commit)*
 
 **Implementation details**
 
-- *None yet — tracked in [`implementation.md`](implementation.md) Phase 15 checklist.*
+- **Finance → Categories:** Expense and income are **side-by-side** from `md` breakpoint up (`grid grid-cols-1 md:grid-cols-2`); each type is its own card with header, tree rows, and edit/delete actions. Narrow screens stack columns. Regions use `aria-label` for assistive tech.
+- Story title predates the description; behaviour lives on **Finance**, not Settings.
 
 ---
 

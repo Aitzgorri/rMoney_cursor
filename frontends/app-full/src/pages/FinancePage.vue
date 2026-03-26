@@ -385,50 +385,65 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
               <Plus class="w-3.5 h-3.5" /> New
             </button>
           </div>
-          <div class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden">
-            <div v-if="!categories || categories.length === 0" class="px-5 py-8 text-center text-sm text-gray-400 dark:text-gray-500">No categories yet.</div>
-            <ul v-else class="divide-y divide-gray-50 dark:divide-gray-800">
-              <li class="px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500 bg-gray-50/80 dark:bg-gray-800/40">
+          <div v-if="!categories || categories.length === 0"
+            class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm px-5 py-8 text-center text-sm text-gray-400 dark:text-gray-500">
+            No categories yet.
+          </div>
+          <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <section
+              aria-label="Expense categories"
+              class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden flex flex-col min-w-0"
+            >
+              <div class="px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500 bg-gray-50/80 dark:bg-gray-800/40 border-b border-gray-100 dark:border-gray-800">
                 Expense
-              </li>
-              <template v-if="expenseCategoryRows.length === 0">
-                <li class="px-4 py-3 text-sm text-gray-400 dark:text-gray-500">No expense categories.</li>
-              </template>
-              <li v-for="{ cat, depth } in expenseCategoryRows" :key="cat.id"
-                class="px-4 py-3 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-gray-800/50">
-                <div
-                  class="flex items-center gap-2 min-w-0 flex-1"
-                  :style="{ paddingLeft: `${depth * 14}px` }"
-                >
-                  <span class="w-2 h-2 shrink-0 rounded-full bg-red-400" />
-                  <span class="text-sm text-gray-700 dark:text-gray-300 truncate">{{ categoryTreeSegment(cat) }}</span>
-                </div>
-                <div class="flex gap-0.5 shrink-0">
-                  <button type="button" :class="btnSecondary" :aria-label="`Edit category ${categoryLabel(cat)}`" @click="catModal = { open: true, item: cat }"><Pencil class="w-3.5 h-3.5" /></button>
-                  <button type="button" :class="btnDanger" :aria-label="`Delete category ${categoryLabel(cat)}`" @click="requestDeleteCategory(cat)"><Trash2 class="w-3.5 h-3.5" /></button>
-                </div>
-              </li>
-              <li class="px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500 bg-gray-50/80 dark:bg-gray-800/40 border-t border-gray-100 dark:border-gray-800">
+              </div>
+              <ul class="divide-y divide-gray-50 dark:divide-gray-800 flex-1">
+                <li v-if="expenseCategoryRows.length === 0" class="px-4 py-6 text-sm text-gray-400 dark:text-gray-500 text-center">
+                  No expense categories.
+                </li>
+                <li v-for="{ cat, depth } in expenseCategoryRows" :key="cat.id"
+                  class="px-4 py-3 flex items-center justify-between gap-2 hover:bg-gray-50 dark:hover:bg-gray-800/50">
+                  <div
+                    class="flex items-center gap-2 min-w-0 flex-1"
+                    :style="{ paddingLeft: `${depth * 14}px` }"
+                  >
+                    <span class="w-2 h-2 shrink-0 rounded-full bg-red-400" aria-hidden="true" />
+                    <span class="text-sm text-gray-700 dark:text-gray-300 truncate">{{ categoryTreeSegment(cat) }}</span>
+                  </div>
+                  <div class="flex gap-0.5 shrink-0">
+                    <button type="button" :class="btnSecondary" :aria-label="`Edit category ${categoryLabel(cat)}`" @click="catModal = { open: true, item: cat }"><Pencil class="w-3.5 h-3.5" /></button>
+                    <button type="button" :class="btnDanger" :aria-label="`Delete category ${categoryLabel(cat)}`" @click="requestDeleteCategory(cat)"><Trash2 class="w-3.5 h-3.5" /></button>
+                  </div>
+                </li>
+              </ul>
+            </section>
+            <section
+              aria-label="Income categories"
+              class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden flex flex-col min-w-0"
+            >
+              <div class="px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500 bg-gray-50/80 dark:bg-gray-800/40 border-b border-gray-100 dark:border-gray-800">
                 Income
-              </li>
-              <template v-if="incomeCategoryRows.length === 0">
-                <li class="px-4 py-3 text-sm text-gray-400 dark:text-gray-500">No income categories.</li>
-              </template>
-              <li v-for="{ cat, depth } in incomeCategoryRows" :key="cat.id"
-                class="px-4 py-3 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-gray-800/50">
-                <div
-                  class="flex items-center gap-2 min-w-0 flex-1"
-                  :style="{ paddingLeft: `${depth * 14}px` }"
-                >
-                  <span class="w-2 h-2 shrink-0 rounded-full bg-emerald-500" />
-                  <span class="text-sm text-gray-700 dark:text-gray-300 truncate">{{ categoryTreeSegment(cat) }}</span>
-                </div>
-                <div class="flex gap-0.5 shrink-0">
-                  <button type="button" :class="btnSecondary" :aria-label="`Edit category ${categoryLabel(cat)}`" @click="catModal = { open: true, item: cat }"><Pencil class="w-3.5 h-3.5" /></button>
-                  <button type="button" :class="btnDanger" :aria-label="`Delete category ${categoryLabel(cat)}`" @click="requestDeleteCategory(cat)"><Trash2 class="w-3.5 h-3.5" /></button>
-                </div>
-              </li>
-            </ul>
+              </div>
+              <ul class="divide-y divide-gray-50 dark:divide-gray-800 flex-1">
+                <li v-if="incomeCategoryRows.length === 0" class="px-4 py-6 text-sm text-gray-400 dark:text-gray-500 text-center">
+                  No income categories.
+                </li>
+                <li v-for="{ cat, depth } in incomeCategoryRows" :key="cat.id"
+                  class="px-4 py-3 flex items-center justify-between gap-2 hover:bg-gray-50 dark:hover:bg-gray-800/50">
+                  <div
+                    class="flex items-center gap-2 min-w-0 flex-1"
+                    :style="{ paddingLeft: `${depth * 14}px` }"
+                  >
+                    <span class="w-2 h-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
+                    <span class="text-sm text-gray-700 dark:text-gray-300 truncate">{{ categoryTreeSegment(cat) }}</span>
+                  </div>
+                  <div class="flex gap-0.5 shrink-0">
+                    <button type="button" :class="btnSecondary" :aria-label="`Edit category ${categoryLabel(cat)}`" @click="catModal = { open: true, item: cat }"><Pencil class="w-3.5 h-3.5" /></button>
+                    <button type="button" :class="btnDanger" :aria-label="`Delete category ${categoryLabel(cat)}`" @click="requestDeleteCategory(cat)"><Trash2 class="w-3.5 h-3.5" /></button>
+                  </div>
+                </li>
+              </ul>
+            </section>
           </div>
         </div>
       </template>
