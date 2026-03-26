@@ -326,7 +326,7 @@ This phase is about learning the toolchain, not building features.
 5. Verify: dashboard loads and updates correctly with real backend data
 
 **Implemented:**
-- `GET /dashboard/` — single endpoint returning all dashboard data: account balances (income − expense aggregated in SQL), last 10 transactions with joined names, envelope budget status (planned vs spent this month), upcoming recurrences (next 14 days)
+- `GET /dashboard/` — single endpoint returning all dashboard data: account balances (income − expense aggregated in SQL), last 10 transactions with joined names, envelope budget status (planned vs spent in the **user planning period** from `settings.planning_period_start_day`), upcoming recurrences (next 14 days)
 - `RecentTransactionOut.envelope_name` / `EnvelopeBudgetOut.envelope_name` use the envelope **display path** (e.g. `Home › Utilities`, or built-in **Undistributed income** / **General expenses**) — see Phase 15 / `services/envelope_hierarchy.py` and `services/default_envelopes.py`
 - `schemas/dashboard.py` — `AccountBalanceOut`, `RecentTransactionOut`, `EnvelopeBudgetOut`, `UpcomingRecurrenceOut`, `DashboardOut`
 - 18 new backend tests (154 total, all passing)
@@ -451,7 +451,7 @@ The app uses an in-app notification approach — no code signing, no auto-instal
 
 ## Phase 15 — Enhancements
 
-**Status:** 🔄 In progress — items **1–10** implemented; items **11–12** (see [`user-stories.md`](user-stories.md)) pending
+**Status:** 🔄 In progress — items **1–11** implemented; item **12** (see [`user-stories.md`](user-stories.md)) pending
 
 **Goal**: Specify needed features in detail
 
@@ -471,7 +471,7 @@ The app uses an in-app notification approach — no code signing, no auto-instal
 8. ✅ Income and expense categories in **two columns** on Finance → Categories (`md:grid-cols-2`, stacked on small viewports)
 9. ✅ Default example categories on **empty** DB at startup (`services/default_categories.py`, `main._ensure_default_categories_db` after envelopes)
 10. ✅ Envelope crediting — `TransactionType.envelope_transfer`, `source_envelope_id`, `services/envelope_balance.py`, `EnvelopeOut.available_balance` (may be negative; transfers not blocked by low balance), `GET /transactions/?envelope_id=` matches source or destination; Alembic `g0a1b2c3d4e5` — [`user-stories.md`](user-stories.md) story 10
-11. ⬜ Planning / reporting time period (custom range, month-end in February) — story 11
+11. ✅ Planning / reporting time period — `settings.planning_period_start_day`, `services/planning_period.py`, `GET /dashboard/` period bounds + docs; Alembic `h0b1c2d3e4f5` — story 11
 12. ⬜ Dashboard update (envelope widget, settings modal, collapse, totals) — story 12
 
 ---

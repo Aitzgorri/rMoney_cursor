@@ -165,10 +165,20 @@ function fmtDate(iso: string): string {
   return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(iso + 'T00:00:00'))
 }
 
-function monthLabel(ym: string | undefined): string {
-  if (!ym) return ''
-  const [y, m] = ym.split('-').map(Number)
-  return new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(new Date(y, m - 1))
+/** Human-readable inclusive planning period (from GET /dashboard/). */
+function planningPeriodRangeLabel(startIso: string, endIso: string): string {
+  const d0 = new Date(startIso + 'T12:00:00')
+  const d1 = new Date(endIso + 'T12:00:00')
+  const sameYear = d0.getFullYear() === d1.getFullYear()
+  const optStart: Intl.DateTimeFormatOptions = {
+    month: 'short',
+    day: 'numeric',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  }
+  const optEnd: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' }
+  const a = new Intl.DateTimeFormat(undefined, optStart).format(d0)
+  const b = new Intl.DateTimeFormat(undefined, optEnd).format(d1)
+  return `${a} – ${b}`
 }
 
 const progressColor = (pct: number) => {
@@ -200,7 +210,7 @@ function budgetPct(used: unknown): number {
         <div>
           <h1 class="text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100">Dashboard</h1>
           <p v-if="data" class="text-xs text-gray-400 dark:text-gray-500">
-            {{ monthLabel(data.month) }}
+            {{ planningPeriodRangeLabel(data.planning_period_start, data.planning_period_end) }}
           </p>
         </div>
       </div>
@@ -289,7 +299,7 @@ function budgetPct(used: unknown): number {
         >
           <div class="px-5 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center gap-2">
             <PiggyBank class="w-4 h-4 text-indigo-500 shrink-0" />
-            <p class="font-semibold text-sm">Budget — {{ monthLabel(data.month) }}</p>
+            <p class="font-semibold text-sm">Budget — {{ planningPeriodRangeLabel(data.planning_period_start, data.planning_period_end) }}</p>
           </div>
 
           <div v-if="data.envelope_budgets.length === 0" class="px-5 py-8 text-center">

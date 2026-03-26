@@ -10,6 +10,8 @@ class AppSettingOut(BaseModel):
     locale: str
     date_format: str
     theme: str
+    #: First day of each planning period (1–31). Default 1 = calendar month.
+    planning_period_start_day: int = 1
 
 
 class AppSettingUpdate(BaseModel):
@@ -17,6 +19,14 @@ class AppSettingUpdate(BaseModel):
     locale: str | None = None
     date_format: str | None = None
     theme: str | None = None
+    planning_period_start_day: int | None = None
+
+    @field_validator("planning_period_start_day")
+    @classmethod
+    def planning_day_range(cls, v: int | None) -> int | None:
+        if v is not None and not (1 <= v <= 31):
+            raise ValueError("planning_period_start_day must be between 1 and 31")
+        return v
 
     @field_validator("base_currency")
     @classmethod

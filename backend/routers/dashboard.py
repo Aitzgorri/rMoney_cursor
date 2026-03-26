@@ -22,6 +22,7 @@ from models.finance import (
     Envelope,
     Plan,
     Recurrence,
+    Setting,
     Transaction,
     TransactionType,
 )
@@ -34,6 +35,10 @@ from schemas.dashboard import (
 )
 from services.category_hierarchy import category_display_path
 from services.envelope_hierarchy import envelope_display_path
+from services.planning_period import (
+    planning_period_bounds,
+    planning_period_start_day_from_settings_row,
+)
 
 log = structlog.get_logger()
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
@@ -42,12 +47,9 @@ router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 @router.get("/", response_model=DashboardOut)
 def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
     today = datetime.date.today()
-    month_start = today.replace(day=1)
-    # Last day of the current month
-    if today.month == 12:
-        month_end = today.replace(month=12, day=31)
-    else:
-        month_end = today.replace(month=today.month + 1, day=1) - datetime.timedelta(days=1)
+    settings_row = db.query(Setting).first()
+    start_dom = planning_period_start_day_from_settings_row(settings_row)
+    period_start, period_end = planning_period_bounds(today, start_dom)
 
     # ── Account balances ─────────────────────────────────────────────────────
     balance_rows = (
@@ -185,8 +187,8 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
         for tx in recent_txs
     ]
 
-    # ── Envelope budgets (current month) ─────────────────────────────────────
-    # Planned: sum of plan amounts whose date range covers this month.
+    # ── Envelope budgets (current planning period) ────────────────────────────
+    # Planned: sum of plan amounts whose date range overlaps the period.
     plan_rows = (
         db.query(
             Plan.envelope_id,
@@ -194,8 +196,8 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
         )
         .filter(
             Plan.envelope_id.isnot(None),
-            Plan.start_date <= month_end,
-            (Plan.end_date.is_(None)) | (Plan.end_date >= month_start),
+            Plan.start_date <= period_end,
+            (Plan.end_date.is_(None)) | (Plan.end_date >= period_start),
         )
         .group_by(Plan.envelope_id)
         .all()
@@ -204,7 +206,7 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
         row.envelope_id: Decimal(str(row.planned)) for row in plan_rows
     }
 
-    # Actual: sum of expense transactions with an envelope tag this month.
+    # Actual: sum of expense transactions with an envelope tag in the period.
     spend_rows = (
         db.query(
             Transaction.envelope_id,
@@ -213,8 +215,8 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
         .filter(
             Transaction.type == TransactionType.expense,
             Transaction.envelope_id.isnot(None),
-            Transaction.date >= month_start,
-            Transaction.date <= month_end,
+            Transaction.date >= period_start,
+            Transaction.date <= period_end,
         )
         .group_by(Transaction.envelope_id)
         .all()
@@ -285,7 +287,8 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
     )
     return DashboardOut(
         as_of=today,
-        month=today.strftime("%Y-%m"),
+        planning_period_start=period_start,
+        planning_period_end=period_end,
         accounts=accounts,
         recent_transactions=recent_transactions,
         envelope_budgets=envelope_budgets,

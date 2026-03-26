@@ -69,9 +69,17 @@ function fmt(amount: string | number): string {
   return new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(amount))
 }
 
-function monthLabel(ym: string): string {
-  const [y, m] = ym.split('-').map(Number)
-  return new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(new Date(y, m - 1))
+function planningPeriodRangeLabel(startIso: string, endIso: string): string {
+  const d0 = new Date(startIso + 'T12:00:00')
+  const d1 = new Date(endIso + 'T12:00:00')
+  const sameYear = d0.getFullYear() === d1.getFullYear()
+  const optStart: Intl.DateTimeFormatOptions = {
+    month: 'short',
+    day: 'numeric',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  }
+  const optEnd: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' }
+  return `${new Intl.DateTimeFormat(undefined, optStart).format(d0)} – ${new Intl.DateTimeFormat(undefined, optEnd).format(d1)}`
 }
 
 const progressColor = (pct: number) => pct >= 100 ? 'bg-red-500' : pct >= 80 ? 'bg-amber-500' : 'bg-emerald-500'
@@ -169,7 +177,7 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
       <template v-if="activeTab === 'report'">
         <div v-if="dashboard" class="space-y-4">
           <p class="text-sm font-medium text-gray-500 dark:text-gray-400">
-            {{ monthLabel(dashboard.month) }}
+            {{ planningPeriodRangeLabel(dashboard.planning_period_start, dashboard.planning_period_end) }}
           </p>
 
           <div v-if="dashboard.envelope_budgets.length === 0"

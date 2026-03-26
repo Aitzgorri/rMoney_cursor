@@ -21,6 +21,7 @@ export const MOCK_SETTINGS = {
   base_currency: 'EUR',
   date_format: 'YYYY-MM-DD',
   theme: 'system',
+  planning_period_start_day: 1,
 }
 
 export const MOCK_ACCOUNTS = [
@@ -44,7 +45,8 @@ export const MOCK_ACCOUNTS = [
 
 export const MOCK_DASHBOARD = {
   as_of: '2025-03-21',
-  month: '2025-03',
+  planning_period_start: '2025-03-01',
+  planning_period_end: '2025-03-31',
   accounts: [
     { id: 1, name: 'Checking', currency: 'EUR', account_type: 'bank', balance: '1500.00' },
     { id: 2, name: 'Savings',  currency: 'EUR', account_type: 'bank', balance: '8200.00' },

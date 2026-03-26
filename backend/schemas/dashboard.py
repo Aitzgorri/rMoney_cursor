@@ -52,7 +52,9 @@ class UpcomingRecurrenceOut(BaseModel):
 
 class DashboardOut(BaseModel):
     as_of: dt.date
-    month: str  # "YYYY-MM"
+    #: Inclusive bounds for envelope budget / vs-actual reporting.
+    planning_period_start: dt.date
+    planning_period_end: dt.date
     accounts: list[AccountBalanceOut]
     recent_transactions: list[RecentTransactionOut]
     envelope_budgets: list[EnvelopeBudgetOut]

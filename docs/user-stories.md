@@ -22,7 +22,7 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 | 8 | [Income and expense categories settings column separation](#phase-15-8-income-and-expense-categories-settings-column-separation) | ✅ Implemented | `feature/phase-15-envelope-ui` | `1520819` | 2026-03-26 |
 | 9 | [Add default categories](#phase-15-9-add-default-categories) | ✅ Implemented | `feature/phase-15-envelope-ui` | `a95813d` | 2026-03-26 |
 | 10 | [Envelope crediting](#phase-15-10-envelope-crediting) | ✅ Implemented | `feature/phase-15-envelope-ui` | — | — |
-| 11 | [Planning time period](#phase-15-11-planning-time-period) | ⬜ Not implemented | — | — | — |
+| 11 | [Planning time period](#phase-15-11-planning-time-period) | ✅ Implemented | `feature/phase-15-envelope-ui` | — | — |
 | 12 | [Dashboard page update](#phase-15-12-dashboard-page-update) | ⬜ Not implemented | — | — | — |
 
 ---
@@ -278,15 +278,20 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 
 **Description:** As user I want to have the possibility to set my own planning and reporting time period. For example I shall be able to specify that my time period is from 15th of each month until the 14th of next month. If I would set the 30th of the month as the starting or ending day, in February it would be considered the 28th or 29th depending on the year. Default is from 1st of each month until the end of the same month.
 
-**Status:** ⬜ Not implemented
+**Status:** ✅ Implemented
 
-**Branch:** —
+**Branch:** `feature/phase-15-envelope-ui`
 **Commit:** —
 **Committed:** —
 
 **Implementation details**
 
-- *None yet — tracked in [`implementation.md`](implementation.md) Phase 15 checklist when scheduled.*
+- **`settings.planning_period_start_day`** (1–31, default **1**): period runs from that **calendar day** (clamped to the month’s length) through the day **before** the next period’s start (e.g. **15** → 15th … 14th next month; **1** → full calendar month).
+- **`services/planning_period.py`:** `planning_period_bounds(today, start_day)`; used by **`GET /dashboard/`** for plan overlap and envelope **spent** sums.
+- **`DashboardOut`:** `planning_period_start` / `planning_period_end` (ISO dates) replace legacy `month` string.
+- **`GET/PATCH /settings/`:** `planning_period_start_day` on **`AppSettingOut`** / **`AppSettingUpdate`** (validation 1–31).
+- **Frontend:** Settings → General → “Planning period starts on day”; saving invalidates **`dashboard`**; Dashboard header + Budget **vs Actual** show the inclusive range.
+- **Alembic:** `h0b1c2d3e4f5_settings_planning_period_start_day.py`.
 
 ---
 

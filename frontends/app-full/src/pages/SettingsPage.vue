@@ -190,7 +190,13 @@ const { data: accounts } = useQuery<AccountOut[]>({
 })
 
 // ── General settings ──────────────────────────────────────────────────────────
-const generalForm = ref<AppSettingOut>({ base_currency: 'EUR', locale: 'en-GB', date_format: 'YYYY-MM-DD', theme: 'system' })
+const generalForm = ref<AppSettingOut>({
+  base_currency: 'EUR',
+  locale: 'en-GB',
+  date_format: 'YYYY-MM-DD',
+  theme: 'system',
+  planning_period_start_day: 1,
+})
 const generalSaved = ref(false)
 
 watch(appSetting, (v) => { if (v) generalForm.value = { ...v } }, { immediate: true })
@@ -208,7 +214,12 @@ onBeforeUnmount(() => {
 
 const { mutate: saveGeneral, isPending: savingGeneral, error: generalError } = useMutation({
   mutationFn: () => apiPatch<AppSettingOut>('/settings/', generalForm.value),
-  onSuccess: () => { qc.invalidateQueries({ queryKey: ['app-setting'] }); generalSaved.value = true; setTimeout(() => (generalSaved.value = false), 2500) },
+  onSuccess: () => {
+    qc.invalidateQueries({ queryKey: ['app-setting'] })
+    qc.invalidateQueries({ queryKey: ['dashboard'] })
+    generalSaved.value = true
+    setTimeout(() => (generalSaved.value = false), 2500)
+  },
 })
 
 const LOCALES = [
@@ -458,6 +469,26 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
                 <select id="settings-date-format" v-model="generalForm.date_format" :class="inputClass">
                   <option v-for="f in DATE_FORMATS" :key="f" :value="f">{{ f }}</option>
                 </select>
+              </div>
+              <div class="space-y-1.5">
+                <label for="settings-planning-start-day" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">
+                  Planning period starts on day
+                </label>
+                <input
+                  id="settings-planning-start-day"
+                  v-model.number="generalForm.planning_period_start_day"
+                  type="number"
+                  min="1"
+                  max="31"
+                  :class="inputClass"
+                  class="w-24 max-w-full font-mono tabular-nums"
+                />
+                <p class="text-xs text-gray-500 dark:text-gray-400 leading-relaxed max-w-none">
+                  Budget vs actual on the Dashboard and Budget page use this window (e.g.
+                  <span class="font-mono">15</span> → 15th through 14th next month). Day
+                  <span class="font-mono">31</span> clamps in shorter months. Default
+                  <span class="font-mono">1</span> = calendar month.
+                </p>
               </div>
               <div class="space-y-1.5">
                 <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Theme</label>

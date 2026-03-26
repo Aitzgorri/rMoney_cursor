@@ -159,7 +159,9 @@ export interface UpcomingRecurrence {
 
 export interface DashboardData {
   as_of: string
-  month: string
+  /** Inclusive planning/reporting window for envelope budgets (ISO dates). */
+  planning_period_start: string
+  planning_period_end: string
   accounts: AccountBalance[]
   recent_transactions: RecentTransaction[]
   envelope_budgets: EnvelopeBudget[]
@@ -282,6 +284,8 @@ export interface AppSettingOut {
   locale: string
   date_format: string
   theme: string
+  /** 1–31; first day of each planning period (default 1 = calendar month). */
+  planning_period_start_day: number
 }
 
 export interface BackendInfoOut {

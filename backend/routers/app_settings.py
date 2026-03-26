@@ -30,6 +30,7 @@ def get_settings(db: Session = Depends(get_db)) -> AppSettingOut:
             locale="en-GB",
             date_format="YYYY-MM-DD",
             theme="system",
+            planning_period_start_day=1,
         )
     return AppSettingOut.model_validate(row)
 
@@ -54,6 +55,8 @@ def update_settings(
         row.date_format = data.date_format
     if data.theme is not None:
         row.theme = data.theme
+    if data.planning_period_start_day is not None:
+        row.planning_period_start_day = data.planning_period_start_day
     db.commit()
     db.refresh(row)
     log.info("settings_updated", currency=row.base_currency, locale=row.locale)

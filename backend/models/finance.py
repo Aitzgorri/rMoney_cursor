@@ -16,6 +16,7 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     String,
     Text,
@@ -80,6 +81,10 @@ class Setting(TimestampMixin, Base):
     locale: Mapped[str] = mapped_column(String(20), nullable=False, default="en-GB")
     date_format: Mapped[str] = mapped_column(String(30), nullable=False, default="YYYY-MM-DD")
     theme: Mapped[str] = mapped_column(String(20), nullable=False, default="system")
+    #: First day of each planning period (1–31; clamped in shorter months). Default 1 = calendar month.
+    planning_period_start_day: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1
+    )
 
 
 class Account(TimestampMixin, Base):

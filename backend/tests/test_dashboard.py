@@ -54,12 +54,15 @@ def test_dashboard_empty_db(client: TestClient):
     assert data["envelope_budgets"] == []
     assert data["upcoming_recurrences"] == []
     assert "as_of" in data
-    assert "month" in data
+    assert "planning_period_start" in data
+    assert "planning_period_end" in data
 
 
-def test_dashboard_month_format(client: TestClient):
+def test_dashboard_planning_period_iso_dates(client: TestClient):
     res = client.get("/dashboard/")
-    assert len(res.json()["month"]) == 7  # "YYYY-MM"
+    body = res.json()
+    assert len(body["planning_period_start"]) == 10
+    assert len(body["planning_period_end"]) == 10
 
 
 # ── Tests: account balances ────────────────────────────────────────────────────

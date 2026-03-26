@@ -250,7 +250,7 @@ rMoney/
 
 | Table | Description |
 |---|---|
-| `settings` | Singleton table for user preferences: base_currency, locale, date format, theme |
+| `settings` | Singleton table for user preferences: base_currency, locale, date format, theme, **`planning_period_start_day`** (1–31, default 1): first day of each **planning period** for budget vs actual; day is clamped in shorter months (e.g. 31 → 28/29 Feb) |
 | `accounts` | Cash, bank accounts, wallets — name, type, currency |
 | `payees` | Payee directory — enables autocomplete on transaction entry and payee-level reporting |
 | `transactions` | Cash-flow records: amount, currency, **type** (`income` / `expense` / `transfer` / **`envelope_transfer`**), date, account, category (not used for transfers / envelope transfers), **envelope_id** (destination envelope; nullable in DB for legacy / `ON DELETE SET NULL`; **new income/expense writes and import** assign a default system envelope when null — see `envelopes`), optional **`source_envelope_id`** (source envelope when type is `envelope_transfer` only), payee_id, notes, recurrence_id, **counterparty_account_id** (account transfers only) |
