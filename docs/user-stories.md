@@ -21,6 +21,9 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 | 7 | [Category indentation](#phase-15-7-category-indentation) | ✅ Implemented | `feature/phase-15-envelope-ui` | `c7a054e` | 2026-03-26 |
 | 8 | [Income and expense categories settings column separation](#phase-15-8-income-and-expense-categories-settings-column-separation) | ✅ Implemented | `feature/phase-15-envelope-ui` | `1520819` | 2026-03-26 |
 | 9 | [Add default categories](#phase-15-9-add-default-categories) | ✅ Implemented | `feature/phase-15-envelope-ui` | `a95813d` | 2026-03-26 |
+| 10 | [Envelope crediting](#phase-15-10-envelope-crediting) | ⬜ Not implemented | — | — | — |
+| 11 | [Planning time period](#phase-15-11-planning-time-period) | ⬜ Not implemented | — | — | — |
+| 12 | [Dashboard page update](#phase-15-12-dashboard-page-update) | ⬜ Not implemented | — | — | — |
 
 ---
 
@@ -241,6 +244,66 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 - **`services/default_categories.py`:** `ensure_default_categories(session)` — if `Category` count is **0**, inserts **12** rows (expense: Car + Maintenance/Charging/Gasoline, Household, Miscellaneous; income: Employment + Salary/Bonus/Travel compensation, Rental, Other). No flags; same model as user-created categories.
 - **`main.py`:** `_ensure_default_categories_db()` runs after `_ensure_default_envelopes_db()` in app lifespan; commits only when seeding occurred.
 - **Tests:** `tests/test_default_categories.py` — tree shape, idempotency, parent/type links.
+
+---
+
+### Phase 15 — 10. Envelope crediting
+
+**Name:** Envelope crediting
+
+**Description:** As user I want to add money to envelopes and when withdrawing I want to see the balance of the envelope. The logic is that if I have for example in the envelope called Undistributed income some money I want to move it across envelopes. When withdrawing money I shall be able to specify from which envelope it shall be withdrawn.
+
+**Status:** ⬜ Not implemented
+
+**Branch:** —
+**Commit:** —
+**Committed:** —
+
+**Implementation details**
+
+- *None yet — tracked in [`implementation.md`](implementation.md) Phase 15 checklist when scheduled.*
+
+---
+
+### Phase 15 — 11. Planning time period
+
+**Name:** Planning time period
+
+**Description:** As user I want to have the possibility to set my own planning and reporting time period. For example I shall be able to specify that my time period is from 15th of each month until the 14th of next month. If I would set the 30th of the month as the starting or ending day, in February it would be considered the 28th or 29th depending on the year. Default is from 1st of each month until the end of the same month.
+
+**Status:** ⬜ Not implemented
+
+**Branch:** —
+**Commit:** —
+**Committed:** —
+
+**Implementation details**
+
+- *None yet — tracked in [`implementation.md`](implementation.md) Phase 15 checklist when scheduled.*
+
+---
+
+### Phase 15 — 12. Dashboard page update
+
+**Name:** Dashboard page update
+
+**Description:** As user I want to change the Dashboard page, as follows.
+1. Remove accounts widgets.
+2. Change the Budget widget to Envelope widget specifying until which plan date.
+   2.1. For each envelope show used (withdrawn) money since start of planning time period, remaining money.
+   2.2. Add a settings icon, which when clicked displays a modal with list of envelopes where it will be possible to select for each envelope whether it shall display the remaining money divided by the number of days until the end of the planning period including today.
+   2.3. Enable collapsing and expanding the envelopes.
+   2.4. At the bottom include also sum of used (withdrawn) money since start of planning time period and remaining money.
+
+**Status:** ⬜ Not implemented
+
+**Branch:** —
+**Commit:** —
+**Committed:** —
+
+**Implementation details**
+
+- *None yet — tracked in [`implementation.md`](implementation.md) Phase 15 checklist when scheduled.*
 
 ---
 
