@@ -18,7 +18,7 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 | 4 | [Account transfers](#phase-15-4-account-transfers) | ✅ Implemented | `feature/phase-15-envelope-ui` | `8a123ae` | 2026-03-25 |
 | 5 | [Dashboard transaction modal parity with Finance](#phase-15-5-dashboard-transaction-modal-parity-with-finance) | ✅ Implemented | `feature/phase-15-envelope-ui` | `b5752d1` | 2026-03-26 |
 | 6 | [Same category names for income and expense](#phase-15-6-same-category-names-for-income-and-expense) | ✅ Implemented | `feature/phase-15-envelope-ui` | `8fb52d7` | 2026-03-26 |
-| 7 | [Category indentation](#phase-15-7-category-indentation) | ✅ Implemented | `feature/phase-15-envelope-ui` | — | — |
+| 7 | [Category indentation](#phase-15-7-category-indentation) | ✅ Implemented | `feature/phase-15-envelope-ui` | `c7a054e` | 2026-03-26 |
 | 8 | [Income and expense categories settings column separation](#phase-15-8-income-and-expense-categories-settings-column-separation) | ⬜ Not implemented | — | — | — |
 | 9 | [Add default categories](#phase-15-9-add-default-categories) | ⬜ Not implemented | — | — | — |
 
@@ -192,8 +192,8 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 **Status:** ✅ Implemented
 
 **Branch:** `feature/phase-15-envelope-ui`
-**Commit:** — *(fill after commit)*
-**Committed:** — *(fill after commit)*
+**Commit:** `c7a054e`
+**Committed:** 2026-03-26
 
 **Implementation details**
 
