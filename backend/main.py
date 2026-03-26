@@ -163,6 +163,23 @@ def _ensure_default_envelopes_db() -> None:
         db.close()
 
 
+def _ensure_default_categories_db() -> None:
+    """Seed example categories when the table is empty (Phase 15)."""
+    from database import SessionLocal
+    from services.default_categories import ensure_default_categories
+
+    db = SessionLocal()
+    try:
+        if ensure_default_categories(db):
+            db.commit()
+            log.info("default_categories_seeded")
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
 # ---------------------------------------------------------------------------
 # Lifespan — scheduler start / stop
 # ---------------------------------------------------------------------------
@@ -172,6 +189,7 @@ def _ensure_default_envelopes_db() -> None:
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     _run_migrations()
     _ensure_default_envelopes_db()
+    _ensure_default_categories_db()
 
     scheduler = AsyncIOScheduler()
     scheduler.add_job(

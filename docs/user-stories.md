@@ -20,7 +20,7 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 | 6 | [Same category names for income and expense](#phase-15-6-same-category-names-for-income-and-expense) | ✅ Implemented | `feature/phase-15-envelope-ui` | `8fb52d7` | 2026-03-26 |
 | 7 | [Category indentation](#phase-15-7-category-indentation) | ✅ Implemented | `feature/phase-15-envelope-ui` | `c7a054e` | 2026-03-26 |
 | 8 | [Income and expense categories settings column separation](#phase-15-8-income-and-expense-categories-settings-column-separation) | ✅ Implemented | `feature/phase-15-envelope-ui` | `1520819` | 2026-03-26 |
-| 9 | [Add default categories](#phase-15-9-add-default-categories) | ⬜ Not implemented | — | — | — |
+| 9 | [Add default categories](#phase-15-9-add-default-categories) | ✅ Implemented | `feature/phase-15-envelope-ui` | — | — |
 
 ---
 
@@ -230,15 +230,17 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 
 **Description:** As user I want to have with a fresh app installation default categories. These default categories shall be for expense: Car, Household and Miscellaneous. For income Employment, Rental and Other. Car shall have sub-categories Maintenance, Charging and Gasoline. Employment shall have sub-categories salary, bonus and Travel compensation. These categories shall not be different to any which the user will add. They serve as example for the user and may be edited or deleted as categories added by user.
 
-**Status:** ⬜ Not implemented
+**Status:** ✅ Implemented
 
-**Branch:** —
-**Commit:** —
-**Committed:** —
+**Branch:** `feature/phase-15-envelope-ui`
+**Commit:** — *(fill after commit)*
+**Committed:** — *(fill after commit)*
 
 **Implementation details**
 
-- *None yet — tracked in [`implementation.md`](implementation.md) Phase 15 checklist.*
+- **`services/default_categories.py`:** `ensure_default_categories(session)` — if `Category` count is **0**, inserts **12** rows (expense: Car + Maintenance/Charging/Gasoline, Household, Miscellaneous; income: Employment + Salary/Bonus/Travel compensation, Rental, Other). No flags; same model as user-created categories.
+- **`main.py`:** `_ensure_default_categories_db()` runs after `_ensure_default_envelopes_db()` in app lifespan; commits only when seeding occurred.
+- **Tests:** `tests/test_default_categories.py` — tree shape, idempotency, parent/type links.
 
 ---
 

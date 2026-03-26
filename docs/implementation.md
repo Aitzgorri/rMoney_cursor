@@ -451,7 +451,7 @@ The app uses an in-app notification approach — no code signing, no auto-instal
 
 ## Phase 15 — Enhancements
 
-**Status:** 🔄 In progress — items **1–8** implemented; item **9** (see [`user-stories.md`](user-stories.md)) pending
+**Status:** ✅ Complete — items **1–9** (see [`user-stories.md`](user-stories.md))
 
 **Goal**: Specify needed features in detail
 
@@ -469,6 +469,7 @@ The app uses an in-app notification approach — no code signing, no auto-instal
 6. ✅ Same category names for income and expense (`UNIQUE(name, type)` + Alembic `2eb6678bcc4b`; 409 only for duplicate name **within** the same type)
 7. ✅ Category indentation / subcategories (`parent_id`, partial uniques, `display_path`, deletion cascade + `GET /categories/{id}/deletion-impact`; Alembic `f8a9b0c1d2e3`)
 8. ✅ Income and expense categories in **two columns** on Finance → Categories (`md:grid-cols-2`, stacked on small viewports)
+9. ✅ Default example categories on **empty** DB at startup (`services/default_categories.py`, `main._ensure_default_categories_db` after envelopes)
 
 ---
 
