@@ -21,7 +21,7 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 | 7 | [Category indentation](#phase-15-7-category-indentation) | ✅ Implemented | `feature/phase-15-envelope-ui` | `c7a054e` | 2026-03-26 |
 | 8 | [Income and expense categories settings column separation](#phase-15-8-income-and-expense-categories-settings-column-separation) | ✅ Implemented | `feature/phase-15-envelope-ui` | `1520819` | 2026-03-26 |
 | 9 | [Add default categories](#phase-15-9-add-default-categories) | ✅ Implemented | `feature/phase-15-envelope-ui` | `a95813d` | 2026-03-26 |
-| 10 | [Envelope crediting](#phase-15-10-envelope-crediting) | ⬜ Not implemented | — | — | — |
+| 10 | [Envelope crediting](#phase-15-10-envelope-crediting) | ✅ Implemented | `feature/phase-15-envelope-ui` | — | — |
 | 11 | [Planning time period](#phase-15-11-planning-time-period) | ⬜ Not implemented | — | — | — |
 | 12 | [Dashboard page update](#phase-15-12-dashboard-page-update) | ⬜ Not implemented | — | — | — |
 
@@ -253,15 +253,22 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 
 **Description:** As user I want to add money to envelopes and when withdrawing I want to see the balance of the envelope. The logic is that if I have for example in the envelope called Undistributed income some money I want to move it across envelopes. When withdrawing money I shall be able to specify from which envelope it shall be withdrawn.
 
-**Status:** ⬜ Not implemented
+**Status:** ✅ Implemented
 
-**Branch:** —
+**Branch:** `feature/phase-15-envelope-ui`
 **Commit:** —
 **Committed:** —
 
 **Implementation details**
 
-- *None yet — tracked in [`implementation.md`](implementation.md) Phase 15 checklist when scheduled.*
+- **`TransactionType.envelope_transfer`** with **`source_envelope_id`** (from) and **`envelope_id`** (to); **`account_id`** still required for a consistent row; **bank balance** on the dashboard is unchanged (same aggregation as before — only income/expense/transfer affect account totals).
+- **`services/envelope_balance.py`:** per-envelope **available** = income to envelope + `envelope_transfer` in − expense from envelope − `envelope_transfer` out (may be negative); **`validate_envelope_transfer`** only checks account/envelopes exist and source ≠ destination on POST/PATCH and JSON import confirm.
+- **`GET /envelopes/`** (and single-envelope GET/POST/PATCH responses): **`available_balance`** on each **`EnvelopeOut`**.
+- **`GET /transactions/?envelope_id=`** matches rows where the envelope is **destination or source** of an envelope transfer.
+- **`RecentTransactionOut.source_envelope_name`** for dashboard recent list; envelope column shows **source → destination** for envelope transfers.
+- **Frontend:** `TransactionFormModal` fourth type **Envelope**; expense form shows **Available** under the envelope picker (from `available_balance`); Finance list + filter **Envelope**; dashboard recent styling (⇄, amber).
+- **Alembic:** `g0a1b2c3d4e5_transaction_source_envelope.py` — column **`source_envelope_id`** + FK on **`transactions`**.
+- **Import/export:** CSV/JSON include **`source_envelope_id`**; duplicate detection for envelope transfers uses source + destination envelopes.
 
 ---
 

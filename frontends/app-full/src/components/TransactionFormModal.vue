@@ -25,6 +25,8 @@ const qc = useQueryClient()
 const errorMsg = ref('')
 const today = new Date().toISOString().slice(0, 10)
 
+type TxFormType = 'income' | 'expense' | 'transfer' | 'envelope_transfer'
+
 // ── Form ──────────────────────────────────────────────────────────────────────
 const form = ref({
   account_id: 0,
@@ -32,9 +34,10 @@ const form = ref({
   date: today,
   amount: '',
   currency: 'EUR',
-  type: 'expense' as 'income' | 'expense' | 'transfer',
+  type: 'expense' as TxFormType,
   category_id: null as number | null,
   envelope_id: null as number | null,
+  source_envelope_id: null as number | null,
   recurrence_id: null as number | null,
   notes: '',
 })
@@ -44,7 +47,7 @@ const payeeName = ref('')
 
 /** Tree order for category `<select>` (current transaction type). */
 const categoryRows = computed(() => {
-  if (form.value.type === 'transfer') return []
+  if (form.value.type === 'transfer' || form.value.type === 'envelope_transfer') return []
   return flattenCategoriesTree(props.categories, form.value.type)
 })
 
@@ -67,6 +70,39 @@ function ensureTransferCounterparty() {
 
 const envelopesTreeRows = computed(() => flattenEnvelopesTree(props.envelopes))
 
+function defaultEnvelopeTransferPick(): { source_envelope_id: number | null; envelope_id: number | null } {
+  const und = props.envelopes.find(e => e.system_role === 'undistributed_income')
+  const rows = flattenEnvelopesTree(props.envelopes)
+  const firstUser = rows.find(({ env }) => !env.system_role)?.env ?? rows[0]?.env
+  const src = und?.id ?? firstUser?.id ?? null
+  const destRow = rows.find(({ env }) => env.id !== src)
+  return {
+    source_envelope_id: src,
+    envelope_id: destRow?.env.id ?? null,
+  }
+}
+
+function ensureEnvelopeTransferPair() {
+  if (form.value.type !== 'envelope_transfer') return
+  const { source_envelope_id: src, envelope_id: dst } = form.value
+  const rows = flattenEnvelopesTree(props.envelopes)
+  if (!rows.length) {
+    form.value.source_envelope_id = null
+    form.value.envelope_id = null
+    return
+  }
+  if (src === null || !props.envelopes.some(e => e.id === src)) {
+    const d = defaultEnvelopeTransferPick()
+    form.value.source_envelope_id = d.source_envelope_id
+    form.value.envelope_id = d.envelope_id
+    return
+  }
+  if (dst === null || dst === src || !props.envelopes.some(e => e.id === dst)) {
+    const alt = rows.find(({ env }) => env.id !== src)?.env
+    form.value.envelope_id = alt?.id ?? null
+  }
+}
+
 watch(() => props.open, (v) => {
   if (!v) return
   errorMsg.value = ''
@@ -78,9 +114,10 @@ watch(() => props.open, (v) => {
       date: tx.date,
       amount: tx.amount,
       currency: tx.currency,
-      type: tx.type,
+      type: tx.type as TxFormType,
       category_id: tx.category_id ?? null,
       envelope_id: tx.envelope_id ?? null,
+      source_envelope_id: tx.source_envelope_id ?? null,
       recurrence_id: tx.recurrence_id ?? null,
       notes: tx.notes ?? '',
     }
@@ -96,12 +133,14 @@ watch(() => props.open, (v) => {
       type: 'expense',
       category_id: null,
       envelope_id: null,
+      source_envelope_id: null,
       recurrence_id: null,
       notes: '',
     }
     payeeName.value = ''
   }
   ensureTransferCounterparty()
+  ensureEnvelopeTransferPair()
 })
 
 watch(() => form.value.account_id, (id) => {
@@ -117,9 +156,49 @@ watch(() => form.value.type, (t) => {
     payeeName.value = ''
     form.value.recurrence_id = null
     form.value.envelope_id = null
+    form.value.source_envelope_id = null
     ensureTransferCounterparty()
+  } else if (t === 'envelope_transfer') {
+    payeeName.value = ''
+    form.value.recurrence_id = null
+    form.value.category_id = null
+    form.value.counterparty_account_id = null
+    const d = defaultEnvelopeTransferPick()
+    form.value.source_envelope_id = d.source_envelope_id
+    form.value.envelope_id = d.envelope_id
+    ensureEnvelopeTransferPair()
   } else {
     form.value.counterparty_account_id = null
+    form.value.source_envelope_id = null
+  }
+})
+
+watch(
+  () => [form.value.source_envelope_id, form.value.envelope_id, form.value.type] as const,
+  () => ensureEnvelopeTransferPair(),
+)
+
+const expenseEnvelopeAvailableHint = computed(() => {
+  if (form.value.type !== 'expense') return null
+  let eid = form.value.envelope_id
+  if (eid === null) {
+    const g = props.envelopes.find(x => x.system_role === 'general_expenses')
+    eid = g?.id ?? null
+  }
+  if (eid === null) return null
+  const env = props.envelopes.find(x => x.id === eid)
+  const bal = env?.available_balance
+  if (bal == null || bal === '') return null
+  try {
+    const n = Number(bal)
+    if (!Number.isFinite(n)) return `${bal} ${form.value.currency}`
+    return new Intl.NumberFormat(undefined, {
+      style: 'currency',
+      currency: form.value.currency,
+      minimumFractionDigits: 2,
+    }).format(n)
+  } catch {
+    return `${bal} ${form.value.currency}`
   }
 })
 
@@ -144,12 +223,23 @@ const submitDisabled = computed(() => {
       || transferToChoices.value.length === 0
     )
   }
+  if (form.value.type === 'envelope_transfer') {
+    return (
+      form.value.source_envelope_id === null
+      || form.value.envelope_id === null
+      || form.value.source_envelope_id === form.value.envelope_id
+      || envelopesTreeRows.value.length < 2
+    )
+  }
   return false
 })
 
 const { mutate, isPending } = useMutation({
   mutationFn: async () => {
-    const payee_id = form.value.type === 'transfer' ? null : await resolvePayeeId()
+    const payee_id =
+      form.value.type === 'transfer' || form.value.type === 'envelope_transfer'
+        ? null
+        : await resolvePayeeId()
     const amount = String(Number(form.value.amount).toFixed(6))
     const notes = form.value.notes || null
     if (form.value.type === 'transfer') {
@@ -163,6 +253,26 @@ const { mutate, isPending } = useMutation({
         notes,
         category_id: null,
         envelope_id: null,
+        source_envelope_id: null,
+        payee_id: null,
+        recurrence_id: null,
+      }
+      return props.item
+        ? apiPatch<TransactionOut>(`/transactions/${props.item.id}`, payload)
+        : apiPost<TransactionOut>('/transactions/', payload)
+    }
+    if (form.value.type === 'envelope_transfer') {
+      const payload = {
+        account_id: form.value.account_id,
+        counterparty_account_id: null,
+        date: form.value.date,
+        amount,
+        currency: form.value.currency,
+        type: 'envelope_transfer' as const,
+        notes,
+        category_id: null,
+        envelope_id: form.value.envelope_id,
+        source_envelope_id: form.value.source_envelope_id,
         payee_id: null,
         recurrence_id: null,
       }
@@ -180,6 +290,7 @@ const { mutate, isPending } = useMutation({
       notes,
       category_id: form.value.category_id,
       envelope_id: form.value.envelope_id,
+      source_envelope_id: null,
       recurrence_id: form.value.recurrence_id,
       payee_id,
     }
@@ -190,6 +301,7 @@ const { mutate, isPending } = useMutation({
   onSuccess: () => {
     qc.invalidateQueries({ queryKey: ['transactions'] })
     qc.invalidateQueries({ queryKey: ['dashboard'] })
+    qc.invalidateQueries({ queryKey: ['envelopes'] })
     emit('success')
     emit('close')
   },
@@ -223,16 +335,19 @@ onUnmounted(() => document.removeEventListener('keydown', onDocumentKeydown))
 
         <form v-else @submit.prevent="mutate()" class="space-y-4">
           <!-- Type toggle -->
-          <div class="flex gap-1.5 p-1 bg-gray-100 dark:bg-gray-800 rounded-xl">
+          <div class="grid grid-cols-2 gap-1.5 p-1 bg-gray-100 dark:bg-gray-800 rounded-xl">
             <button type="button" @click="form.type = 'expense'"
-              class="flex-1 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors"
+              class="py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors"
               :class="form.type === 'expense' ? 'bg-white dark:bg-gray-700 text-red-600 dark:text-red-400 shadow-sm' : 'text-gray-500'">Expense</button>
             <button type="button" @click="form.type = 'income'"
-              class="flex-1 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors"
+              class="py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors"
               :class="form.type === 'income' ? 'bg-white dark:bg-gray-700 text-emerald-600 dark:text-emerald-400 shadow-sm' : 'text-gray-500'">Income</button>
             <button type="button" @click="form.type = 'transfer'"
-              class="flex-1 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors"
+              class="py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors"
               :class="form.type === 'transfer' ? 'bg-white dark:bg-gray-700 text-indigo-600 dark:text-indigo-400 shadow-sm' : 'text-gray-500'">Transfer</button>
+            <button type="button" @click="form.type = 'envelope_transfer'"
+              class="py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors"
+              :class="form.type === 'envelope_transfer' ? 'bg-white dark:bg-gray-700 text-amber-700 dark:text-amber-400 shadow-sm' : 'text-gray-500'">Envelope</button>
           </div>
 
           <!-- Amount + currency -->
@@ -268,6 +383,44 @@ onUnmounted(() => document.removeEventListener('keydown', onDocumentKeydown))
             </div>
           </template>
 
+          <!-- Envelope transfer: bookkeeping account + From / To envelopes -->
+          <template v-else-if="form.type === 'envelope_transfer'">
+            <p v-if="envelopesTreeRows.length < 2" class="text-sm text-amber-600 dark:text-amber-400">
+              Add at least two envelopes to move funds between them.
+            </p>
+            <p class="text-xs text-gray-500 dark:text-gray-400">
+              Moves available balance between envelopes. Does not change your bank balance.
+            </p>
+            <div class="space-y-1.5">
+              <label for="transaction-modal-envtx-account" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Account <span class="normal-case font-normal">(for the record)</span></label>
+              <select id="transaction-modal-envtx-account" v-model="form.account_id" :class="inputClass">
+                <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div class="space-y-1.5">
+                <label for="transaction-modal-env-from" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">From envelope</label>
+                <select id="transaction-modal-env-from" v-model="form.source_envelope_id" :class="inputClass">
+                  <option v-for="{ env, depth } in envelopesTreeRows" :key="env.id" :value="env.id">
+                    {{ indentedEnvelopeOptionLabel(depth, env) }}
+                  </option>
+                </select>
+              </div>
+              <div class="space-y-1.5">
+                <label for="transaction-modal-env-to" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">To envelope</label>
+                <select id="transaction-modal-env-to" v-model="form.envelope_id" :class="inputClass">
+                  <option v-for="{ env, depth } in envelopesTreeRows" :key="env.id" :value="env.id">
+                    {{ indentedEnvelopeOptionLabel(depth, env) }}
+                  </option>
+                </select>
+              </div>
+            </div>
+            <div class="space-y-1.5">
+              <label for="transaction-modal-envtx-date" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Date</label>
+              <input id="transaction-modal-envtx-date" v-model="form.date" type="date" :class="inputClass" required />
+            </div>
+          </template>
+
           <!-- Income / expense: Account + Date -->
           <div v-else class="grid grid-cols-2 gap-3">
             <div class="space-y-1.5">
@@ -283,7 +436,7 @@ onUnmounted(() => document.removeEventListener('keydown', onDocumentKeydown))
           </div>
 
           <!-- Payee (autocomplete) -->
-          <div v-if="form.type !== 'transfer'" class="space-y-1.5">
+          <div v-if="form.type !== 'transfer' && form.type !== 'envelope_transfer'" class="space-y-1.5">
             <label for="transaction-modal-payee" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Payee <span class="normal-case font-normal">(optional)</span></label>
             <input id="transaction-modal-payee" v-model="payeeName" list="payee-list" :class="inputClass" placeholder="Type or select…" autocomplete="off" />
             <datalist id="payee-list">
@@ -292,7 +445,7 @@ onUnmounted(() => document.removeEventListener('keydown', onDocumentKeydown))
           </div>
 
           <!-- Category + Envelope -->
-          <div v-if="form.type !== 'transfer'" class="grid grid-cols-2 gap-3">
+          <div v-if="form.type !== 'transfer' && form.type !== 'envelope_transfer'" class="grid grid-cols-2 gap-3">
             <div class="space-y-1.5">
               <label for="transaction-modal-category" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Category</label>
               <select id="transaction-modal-category" v-model="form.category_id" :class="inputClass">
@@ -310,6 +463,9 @@ onUnmounted(() => document.removeEventListener('keydown', onDocumentKeydown))
                   {{ indentedEnvelopeOptionLabel(depth, env) }}
                 </option>
               </select>
+              <p v-if="expenseEnvelopeAvailableHint" class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                Available: {{ expenseEnvelopeAvailableHint }}
+              </p>
             </div>
           </div>
 
@@ -320,7 +476,7 @@ onUnmounted(() => document.removeEventListener('keydown', onDocumentKeydown))
           </div>
 
           <!-- Recurrence -->
-          <div v-if="form.type !== 'transfer'" class="space-y-1.5">
+          <div v-if="form.type !== 'transfer' && form.type !== 'envelope_transfer'" class="space-y-1.5">
             <label for="transaction-modal-recurrence" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Recurrence <span class="normal-case font-normal">(optional)</span></label>
             <select id="transaction-modal-recurrence" v-model="form.recurrence_id" :class="inputClass">
               <option :value="null">— none —</option>
@@ -335,8 +491,10 @@ onUnmounted(() => document.removeEventListener('keydown', onDocumentKeydown))
               ? 'bg-emerald-600 hover:bg-emerald-700'
               : form.type === 'transfer'
                 ? 'bg-indigo-600 hover:bg-indigo-700'
-                : 'bg-red-500 hover:bg-red-600'">
-            {{ isPending ? 'Saving…' : item ? 'Save Changes' : form.type === 'transfer' ? 'Add transfer' : `Add ${form.type === 'income' ? 'Income' : 'Expense'}` }}
+                : form.type === 'envelope_transfer'
+                  ? 'bg-amber-600 hover:bg-amber-700'
+                  : 'bg-red-500 hover:bg-red-600'">
+            {{ isPending ? 'Saving…' : item ? 'Save Changes' : form.type === 'transfer' ? 'Add transfer' : form.type === 'envelope_transfer' ? 'Move between envelopes' : `Add ${form.type === 'income' ? 'Income' : 'Expense'}` }}
           </button>
         </form>
       </div>

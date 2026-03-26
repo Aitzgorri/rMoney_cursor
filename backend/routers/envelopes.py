@@ -1,4 +1,5 @@
 import structlog
+from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -13,6 +14,7 @@ from schemas.envelopes import (
     EnvelopeUpdate,
 )
 from services.default_envelopes import is_system_envelope
+from services.envelope_balance import envelope_available_balance, envelope_available_balances
 from services.envelope_hierarchy import (
     descendant_envelope_ids,
     envelope_deletion_impact,
@@ -32,13 +34,21 @@ def _get_or_404(envelope_id: int, db: Session) -> Envelope:
     return envelope
 
 
-def _to_out(db: Session, envelope: Envelope) -> EnvelopeOut:
+def _to_out(
+    db: Session, envelope: Envelope, available_balance: Decimal | None = None
+) -> EnvelopeOut:
+    bal = (
+        available_balance
+        if available_balance is not None
+        else envelope_available_balance(db, envelope.id)
+    )
     return EnvelopeOut(
         id=envelope.id,
         name=envelope.name,
         parent_id=envelope.parent_id,
         display_path=envelope_display_path(db, envelope),
         system_role=envelope.system_role,
+        available_balance=bal,
         created_at=envelope.created_at,
         updated_at=envelope.updated_at,
     )
@@ -47,7 +57,8 @@ def _to_out(db: Session, envelope: Envelope) -> EnvelopeOut:
 @router.get("/", response_model=list[EnvelopeOut])
 async def list_envelopes(db: Session = Depends(get_db)) -> list[EnvelopeOut]:
     rows = db.query(Envelope).all()
-    outs = [_to_out(db, e) for e in rows]
+    bals = envelope_available_balances(db)
+    outs = [_to_out(db, e, bals.get(e.id, Decimal(0))) for e in rows]
     outs.sort(key=lambda o: o.display_path.lower())
     return outs
 
@@ -73,7 +84,8 @@ async def create_envelope(
             status_code=409,
             detail="An envelope with that name already exists under the same parent",
         )
-    return _to_out(db, envelope)
+    bals = envelope_available_balances(db)
+    return _to_out(db, envelope, bals.get(envelope.id, Decimal(0)))
 
 
 @router.get("/{envelope_id}/deletion-impact", response_model=EnvelopeDeletionImpactOut)
@@ -89,7 +101,9 @@ async def envelope_deletion_impact_endpoint(
 
 @router.get("/{envelope_id}", response_model=EnvelopeOut)
 async def get_envelope(envelope_id: int, db: Session = Depends(get_db)) -> EnvelopeOut:
-    return _to_out(db, _get_or_404(envelope_id, db))
+    env = _get_or_404(envelope_id, db)
+    bals = envelope_available_balances(db)
+    return _to_out(db, env, bals.get(env.id, Decimal(0)))
 
 
 @router.patch("/{envelope_id}", response_model=EnvelopeOut)
@@ -126,7 +140,8 @@ async def update_envelope(
             status_code=409,
             detail="An envelope with that name already exists under the same parent",
         )
-    return _to_out(db, envelope)
+    bals = envelope_available_balances(db)
+    return _to_out(db, envelope, bals.get(envelope.id, Decimal(0)))
 
 
 @router.delete("/{envelope_id}", status_code=204)

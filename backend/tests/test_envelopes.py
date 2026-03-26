@@ -9,6 +9,7 @@ def test_create_and_get_envelope(client: TestClient):
     assert body["name"] == "Groceries Budget"
     assert body["parent_id"] is None
     assert body["display_path"] == "Groceries Budget"
+    assert "available_balance" in body
     got = client.get(f"/envelopes/{eid}").json()
     assert got["name"] == "Groceries Budget"
     assert got["display_path"] == "Groceries Budget"

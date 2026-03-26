@@ -15,6 +15,8 @@ class TransactionCreate(BaseModel):
     type: TransactionType
     category_id: int | None = None
     envelope_id: int | None = None
+    #: Required when ``type`` is ``envelope_transfer`` (source envelope).
+    source_envelope_id: int | None = None
     payee_id: int | None = None
     notes: str | None = None
     recurrence_id: int | None = None
@@ -35,22 +37,46 @@ class TransactionCreate(BaseModel):
         return v.upper()
 
     @model_validator(mode="after")
-    def transfer_rules(self) -> Self:
+    def type_specific_rules(self) -> Self:
         if self.type == TransactionType.transfer:
             if self.counterparty_account_id is None:
-                raise ValueError("counterparty_account_id is required for transfer transactions")
+                raise ValueError(
+                    "counterparty_account_id is required for transfer transactions"
+                )
             if self.counterparty_account_id == self.account_id:
-                raise ValueError("transfer source and destination accounts must differ")
+                raise ValueError(
+                    "transfer source and destination accounts must differ"
+                )
             return self.model_copy(
                 update={
                     "category_id": None,
                     "envelope_id": None,
+                    "source_envelope_id": None,
                     "payee_id": None,
                     "recurrence_id": None,
                 }
             )
+        if self.type == TransactionType.envelope_transfer:
+            if self.source_envelope_id is None or self.envelope_id is None:
+                raise ValueError(
+                    "source_envelope_id and envelope_id are required for envelope transfer"
+                )
+            if self.source_envelope_id == self.envelope_id:
+                raise ValueError(
+                    "envelope transfer source and destination envelopes must differ"
+                )
+            return self.model_copy(
+                update={
+                    "category_id": None,
+                    "payee_id": None,
+                    "recurrence_id": None,
+                    "counterparty_account_id": None,
+                }
+            )
         if self.counterparty_account_id is not None:
-            raise ValueError("counterparty_account_id is only allowed for transfer transactions")
+            raise ValueError(
+                "counterparty_account_id is only allowed for transfer transactions"
+            )
         return self
 
 
@@ -62,6 +88,7 @@ class TransactionUpdate(BaseModel):
     type: TransactionType | None = None
     category_id: int | None = None
     envelope_id: int | None = None
+    source_envelope_id: int | None = None
     payee_id: int | None = None
     notes: str | None = None
     recurrence_id: int | None = None

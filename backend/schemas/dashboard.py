@@ -26,6 +26,8 @@ class RecentTransactionOut(BaseModel):
     counterparty_account_name: str | None = None
     category_name: str | None
     envelope_name: str | None
+    #: Set when ``type`` is ``envelope_transfer`` (source envelope display path).
+    source_envelope_name: str | None = None
     payee_name: str | None
 
 

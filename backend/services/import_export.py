@@ -22,6 +22,7 @@ import structlog
 
 from models.finance import Transaction, TransactionType
 from services.default_envelopes import resolve_transaction_envelope_id
+from services.envelope_balance import validate_envelope_transfer
 from schemas.import_export import (
     CsvColumnMapping,
     ImportConfirmIn,
@@ -50,8 +51,17 @@ def is_duplicate(tx: TransactionCreate, db) -> bool:
     )
     if tx.type == TransactionType.transfer:
         q = q.filter(Transaction.counterparty_account_id == tx.counterparty_account_id)
+    elif tx.type == TransactionType.envelope_transfer:
+        q = q.filter(
+            Transaction.source_envelope_id == tx.source_envelope_id,
+            Transaction.envelope_id == tx.envelope_id,
+            Transaction.counterparty_account_id.is_(None),
+        )
     else:
-        q = q.filter(Transaction.counterparty_account_id.is_(None))
+        q = q.filter(
+            Transaction.counterparty_account_id.is_(None),
+            Transaction.source_envelope_id.is_(None),
+        )
     return q.first() is not None
 
 
@@ -265,9 +275,17 @@ def confirm_import(transactions: list[TransactionCreate], db) -> ImportResultOut
             skipped += 1
             continue
         row = tx.model_dump()
-        row["envelope_id"] = resolve_transaction_envelope_id(
-            db, tx.type, row.get("envelope_id")
-        )
+        if tx.type == TransactionType.envelope_transfer:
+            validate_envelope_transfer(
+                db,
+                account_id=tx.account_id,
+                source_envelope_id=tx.source_envelope_id,
+                envelope_id=tx.envelope_id,
+            )
+        else:
+            row["envelope_id"] = resolve_transaction_envelope_id(
+                db, tx.type, row.get("envelope_id")
+            )
         db.add(Transaction(**row))
         inserted += 1
 
@@ -284,7 +302,7 @@ def confirm_import(transactions: list[TransactionCreate], db) -> ImportResultOut
 
 _EXPORT_FIELDS = [
     "id", "date", "amount", "currency", "type",
-    "account_id", "category_id", "envelope_id", "payee_id",
+    "account_id", "category_id", "envelope_id", "source_envelope_id", "payee_id",
     "counterparty_account_id",
     "notes", "recurrence_id", "created_at",
 ]
@@ -292,7 +310,7 @@ _EXPORT_FIELDS = [
 # Fields that TransactionCreate accepts — used for JSON round-trip import
 _IMPORT_FIELDS = {
     "account_id", "date", "amount", "currency", "type",
-    "category_id", "envelope_id", "payee_id", "notes", "recurrence_id",
+    "category_id", "envelope_id", "source_envelope_id", "payee_id", "notes", "recurrence_id",
     "counterparty_account_id",
 }
 

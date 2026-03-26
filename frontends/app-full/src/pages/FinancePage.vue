@@ -43,23 +43,34 @@ function setFinanceTab(id: Tab) {
 }
 
 function transactionCategoryLabel(tx: TransactionOut): string {
+  if (tx.type === 'transfer' || tx.type === 'envelope_transfer') return '—'
   const c = categories.value?.find(x => x.id === tx.category_id)
   return c ? categoryLabel(c) : '—'
 }
 
 function transactionEnvelopeLabel(tx: TransactionOut): string {
   if (tx.type === 'transfer') return '—'
+  if (tx.type === 'envelope_transfer') {
+    const src = envelopes.value?.find(e => e.id === tx.source_envelope_id)
+    const dst = envelopes.value?.find(e => e.id === tx.envelope_id)
+    const a = src ? envelopeLabel(src) : null
+    const b = dst ? envelopeLabel(dst) : null
+    if (a && b) return `${a} → ${b}`
+    return b ?? a ?? '—'
+  }
   const env = envelopes.value?.find(e => e.id === tx.envelope_id)
   return env ? envelopeLabel(env) : '—'
 }
 
 function txAmountClass(tx: TransactionOut): string {
   if (tx.type === 'transfer') return 'text-indigo-600 dark:text-indigo-400'
+  if (tx.type === 'envelope_transfer') return 'text-amber-600 dark:text-amber-400'
   return tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'
 }
 
 function txAmountPrefix(tx: TransactionOut): string {
   if (tx.type === 'transfer') return '↔ '
+  if (tx.type === 'envelope_transfer') return '⇄ '
   return tx.type === 'income' ? '+' : '−'
 }
 
@@ -250,6 +261,7 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
             <option value="income">Income</option>
             <option value="expense">Expense</option>
             <option value="transfer">Transfer</option>
+            <option value="envelope_transfer">Envelope</option>
           </select>
           <select v-model="txAccount" aria-label="Filter by account" @change="txPage = 0" :class="inputClass">
             <option value="">All accounts</option>

@@ -29,7 +29,8 @@ const parentChoices = computed(() =>
 )
 
 const SUCCESS_MS = 1300
-let autoCloseTimer: ReturnType<typeof setTimeout> | null = null
+/** Browser `setTimeout` id (Node typings use `Timeout`; avoid mismatch under `vue-tsc`). */
+let autoCloseTimer: number | null = null
 
 function clearAutoCloseTimer() {
   if (autoCloseTimer != null) {

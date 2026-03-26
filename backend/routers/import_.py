@@ -96,4 +96,7 @@ async def confirm(
     The client sends back the list of valid transactions from the preview step.
     Exact duplicates are silently skipped.
     """
-    return confirm_import(data.transactions, db)
+    try:
+        return confirm_import(data.transactions, db)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

@@ -152,6 +152,7 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
             joinedload(Transaction.counterparty_account),
             joinedload(Transaction.category),
             joinedload(Transaction.envelope),
+            joinedload(Transaction.source_envelope),
             joinedload(Transaction.payee),
         )
         .order_by(Transaction.date.desc(), Transaction.id.desc())
@@ -175,6 +176,9 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
             else None,
             envelope_name=envelope_display_path(db, tx.envelope)
             if tx.envelope
+            else None,
+            source_envelope_name=envelope_display_path(db, tx.source_envelope)
+            if tx.source_envelope
             else None,
             payee_name=tx.payee.name if tx.payee else None,
         )

@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -22,6 +23,8 @@ class EnvelopeOut(BaseModel):
     display_path: str
     #: ``undistributed_income`` / ``general_expenses`` for built-in envelopes; else ``None``.
     system_role: str | None = None
+    #: Ledger-derived available amount (income + transfers in − expenses − transfers out).
+    available_balance: Decimal = Decimal(0)
     created_at: datetime
     updated_at: datetime
 

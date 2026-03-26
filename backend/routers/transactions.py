@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from database import get_db
 from models.finance import Account, Transaction, TransactionType
 from services.default_envelopes import resolve_transaction_envelope_id
+from services.envelope_balance import validate_envelope_transfer
 from schemas.transactions import (
     TransactionCreate,
     TransactionListOut,
@@ -45,6 +46,78 @@ def _validate_transfer_accounts(
         )
 
 
+def _http_from_envelope_transfer_validation(exc: ValueError) -> HTTPException:
+    msg = str(exc)
+    status = 404 if msg == "Account not found" or msg == "Envelope not found" else 400
+    return HTTPException(status_code=status, detail=msg)
+
+
+def _validate_envelope_transfer_row(
+    db: Session,
+    *,
+    account_id: int,
+    source_envelope_id: int,
+    envelope_id: int,
+) -> None:
+    try:
+        validate_envelope_transfer(
+            db,
+            account_id=account_id,
+            source_envelope_id=source_envelope_id,
+            envelope_id=envelope_id,
+        )
+    except ValueError as e:
+        raise _http_from_envelope_transfer_validation(e) from e
+
+
+def _strip_envelope_transfer_aux(tx: Transaction) -> None:
+    tx.category_id = None
+    tx.payee_id = None
+    tx.recurrence_id = None
+    tx.counterparty_account_id = None
+
+
+def _finalize_transaction_row(db: Session, tx: Transaction) -> None:
+    """Normalize fields after PATCH setattr loop."""
+    if tx.type == TransactionType.transfer:
+        if tx.counterparty_account_id is None:
+            raise HTTPException(
+                status_code=400,
+                detail="Transfer requires counterparty_account_id",
+            )
+        if tx.counterparty_account_id == tx.account_id:
+            raise HTTPException(
+                status_code=400,
+                detail="transfer source and destination accounts must differ",
+            )
+        _validate_transfer_accounts(
+            db, tx.account_id, tx.counterparty_account_id, tx.currency
+        )
+        tx.category_id = None
+        tx.envelope_id = None
+        tx.source_envelope_id = None
+        tx.payee_id = None
+        tx.recurrence_id = None
+    elif tx.type == TransactionType.envelope_transfer:
+        if tx.source_envelope_id is None or tx.envelope_id is None:
+            raise HTTPException(
+                status_code=400,
+                detail="Envelope transfer requires source_envelope_id and envelope_id",
+            )
+        _strip_envelope_transfer_aux(tx)
+        _validate_envelope_transfer_row(
+            db,
+            account_id=tx.account_id,
+            source_envelope_id=tx.source_envelope_id,
+            envelope_id=tx.envelope_id,
+        )
+    else:
+        tx.counterparty_account_id = None
+        tx.source_envelope_id = None
+        if tx.envelope_id is None:
+            tx.envelope_id = resolve_transaction_envelope_id(db, tx.type, None)
+
+
 @router.get("/", response_model=TransactionListOut)
 async def list_transactions(
     account_id: int | None = None,
@@ -73,7 +146,12 @@ async def list_transactions(
     if category_id is not None:
         q = q.filter(Transaction.category_id == category_id)
     if envelope_id is not None:
-        q = q.filter(Transaction.envelope_id == envelope_id)
+        q = q.filter(
+            or_(
+                Transaction.envelope_id == envelope_id,
+                Transaction.source_envelope_id == envelope_id,
+            )
+        )
     if payee_id is not None:
         q = q.filter(Transaction.payee_id == payee_id)
     if date_from is not None:
@@ -99,6 +177,13 @@ async def create_transaction(
     if data.type == TransactionType.transfer:
         _validate_transfer_accounts(
             db, data.account_id, data.counterparty_account_id, data.currency
+        )
+    elif data.type == TransactionType.envelope_transfer:
+        _validate_envelope_transfer_row(
+            db,
+            account_id=data.account_id,
+            source_envelope_id=data.source_envelope_id,
+            envelope_id=data.envelope_id,
         )
 
     payload = data.model_dump()
@@ -138,28 +223,7 @@ async def update_transaction(
     for field, value in updates.items():
         setattr(tx, field, value)
 
-    if tx.type == TransactionType.transfer:
-        if tx.counterparty_account_id is None:
-            raise HTTPException(
-                status_code=400,
-                detail="Transfer requires counterparty_account_id",
-            )
-        if tx.counterparty_account_id == tx.account_id:
-            raise HTTPException(
-                status_code=400,
-                detail="transfer source and destination accounts must differ",
-            )
-        _validate_transfer_accounts(
-            db, tx.account_id, tx.counterparty_account_id, tx.currency
-        )
-        tx.category_id = None
-        tx.envelope_id = None
-        tx.payee_id = None
-        tx.recurrence_id = None
-    else:
-        tx.counterparty_account_id = None
-        if tx.envelope_id is None:
-            tx.envelope_id = resolve_transaction_envelope_id(db, tx.type, None)
+    _finalize_transaction_row(db, tx)
 
     db.commit()
     db.refresh(tx)
@@ -174,4 +238,3 @@ async def delete_transaction(
     db.delete(tx)
     db.commit()
     log.info("transaction_deleted", id=transaction_id)
-

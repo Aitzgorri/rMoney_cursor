@@ -136,12 +136,22 @@ function fmt(amount: string | number, currency = 'EUR'): string {
 
 function recentTxAmountClass(tx: RecentTransaction): string {
   if (tx.type === 'transfer') return 'text-indigo-600 dark:text-indigo-400'
+  if (tx.type === 'envelope_transfer') return 'text-amber-600 dark:text-amber-400'
   return tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'
 }
 
 function recentTxAmountPrefix(tx: RecentTransaction): string {
   if (tx.type === 'transfer') return '↔'
+  if (tx.type === 'envelope_transfer') return '⇄'
   return tx.type === 'income' ? '+' : '−'
+}
+
+function recentTxEnvelopeLabel(tx: RecentTransaction): string {
+  if (tx.type !== 'envelope_transfer') return tx.envelope_name ?? '—'
+  const a = tx.source_envelope_name
+  const b = tx.envelope_name
+  if (a && b) return `${a} → ${b}`
+  return tx.envelope_name ?? tx.source_envelope_name ?? '—'
 }
 
 function recentTxAccountLabel(tx: RecentTransaction): string {
@@ -415,7 +425,7 @@ function budgetPct(used: unknown): number {
                   <template v-else-if="colId === 'notes'">{{ tx.notes ?? '—' }}</template>
                   <template v-else-if="colId === 'account'">{{ recentTxAccountLabel(tx) }}</template>
                   <template v-else-if="colId === 'category'">{{ tx.category_name ?? '—' }}</template>
-                  <template v-else-if="colId === 'envelope'">{{ tx.envelope_name ?? '—' }}</template>
+                  <template v-else-if="colId === 'envelope'">{{ recentTxEnvelopeLabel(tx) }}</template>
                   <template v-else-if="colId === 'amount'">
                     <span :class="recentTxAmountClass(tx)">
                       {{ recentTxAmountPrefix(tx) }}{{ fmt(tx.amount, tx.currency) }}

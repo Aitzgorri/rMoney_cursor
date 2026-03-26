@@ -37,6 +37,8 @@ class TransactionType(str, PyEnum):
     income = "income"
     expense = "expense"
     transfer = "transfer"
+    #: Reallocate envelope funds; does not affect bank account balance.
+    envelope_transfer = "envelope_transfer"
 
 
 class PlanType(str, PyEnum):
@@ -184,7 +186,10 @@ class Envelope(TimestampMixin, Base):
     )
     children: Mapped[list[Envelope]] = relationship(back_populates="parent")
 
-    transactions: Mapped[list[Transaction]] = relationship(back_populates="envelope")
+    transactions: Mapped[list[Transaction]] = relationship(
+        back_populates="envelope",
+        foreign_keys="Transaction.envelope_id",
+    )
     plans: Mapped[list[Plan]] = relationship(back_populates="envelope")
 
 
@@ -220,6 +225,10 @@ class Transaction(TimestampMixin, Base):
     envelope_id: Mapped[int | None] = mapped_column(
         ForeignKey("envelopes.id", ondelete="SET NULL")
     )
+    #: Source envelope when ``type`` is ``envelope_transfer`` (destination is ``envelope_id``).
+    source_envelope_id: Mapped[int | None] = mapped_column(
+        ForeignKey("envelopes.id", ondelete="SET NULL")
+    )
     payee_id: Mapped[int | None] = mapped_column(
         ForeignKey("payees.id", ondelete="SET NULL")
     )
@@ -240,7 +249,13 @@ class Transaction(TimestampMixin, Base):
         foreign_keys=[counterparty_account_id],
     )
     category: Mapped[Category | None] = relationship(back_populates="transactions")
-    envelope: Mapped[Envelope | None] = relationship(back_populates="transactions")
+    envelope: Mapped[Envelope | None] = relationship(
+        back_populates="transactions",
+        foreign_keys=[envelope_id],
+    )
+    source_envelope: Mapped[Envelope | None] = relationship(
+        foreign_keys=[source_envelope_id],
+    )
     payee: Mapped[Payee | None] = relationship(back_populates="transactions")
     recurrence: Mapped[Recurrence | None] = relationship(back_populates="transactions")
 

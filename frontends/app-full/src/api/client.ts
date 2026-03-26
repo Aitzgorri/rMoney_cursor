@@ -126,13 +126,15 @@ export interface RecentTransaction {
   date: string
   amount: string
   currency: string
-  type: 'income' | 'expense' | 'transfer'
+  type: 'income' | 'expense' | 'transfer' | 'envelope_transfer'
   notes: string | null
   account_name: string
   /** Present when `type` is `transfer` (destination account). */
   counterparty_account_name?: string | null
   category_name: string | null
   envelope_name: string | null
+  /** Present when `type` is `envelope_transfer` (source envelope path). */
+  source_envelope_name?: string | null
   payee_name: string | null
 }
 
@@ -178,10 +180,12 @@ export interface TransactionCreate {
   date: string
   amount: string
   currency: string
-  type: 'income' | 'expense' | 'transfer'
+  type: 'income' | 'expense' | 'transfer' | 'envelope_transfer'
   notes?: string | null
   category_id?: number | null
   envelope_id?: number | null
+  /** Required when `type` is `envelope_transfer` (source envelope). */
+  source_envelope_id?: number | null
   payee_id?: number | null
   recurrence_id?: number | null
   /** Required when `type` is `transfer`. */
@@ -227,6 +231,8 @@ export interface EnvelopeOut {
   display_path?: string | null
   /** Built-in: `undistributed_income` | `general_expenses`; user envelopes omit. */
   system_role?: string | null
+  /** Ledger-derived available amount (income + transfers in − expenses − transfers out). */
+  available_balance?: string
   created_at: string
   updated_at: string
 }

@@ -157,6 +157,117 @@ def test_create_transfer_currency_mismatch_returns_400(client: TestClient):
     assert res.status_code == 400
 
 
+def _envelope_by_role(client: TestClient, role: str) -> dict:
+    for e in client.get("/envelopes/").json():
+        if e.get("system_role") == role:
+            return e
+    raise AssertionError(f"no envelope with system_role={role}")
+
+
+def test_create_envelope_transfer_moves_available_balance(client: TestClient, account_id: int):
+    und = _envelope_by_role(client, "undistributed_income")
+    food = client.post("/envelopes/", json={"name": "Food Pot"}).json()
+    client.post(
+        "/transactions/",
+        json={
+            "account_id": account_id,
+            "date": "2024-06-01",
+            "amount": "100.00",
+            "currency": "EUR",
+            "type": "income",
+            "envelope_id": und["id"],
+        },
+    )
+    res = client.post(
+        "/transactions/",
+        json={
+            "account_id": account_id,
+            "date": "2024-06-02",
+            "amount": "40.00",
+            "currency": "EUR",
+            "type": "envelope_transfer",
+            "source_envelope_id": und["id"],
+            "envelope_id": food["id"],
+        },
+    )
+    assert res.status_code == 201
+    body = res.json()
+    assert body["type"] == "envelope_transfer"
+    assert body["source_envelope_id"] == und["id"]
+    assert body["envelope_id"] == food["id"]
+    assert body["category_id"] is None
+    by_id = {e["id"]: e for e in client.get("/envelopes/").json()}
+    assert float(by_id[und["id"]]["available_balance"]) == 60.0
+    assert float(by_id[food["id"]]["available_balance"]) == 40.0
+
+
+def test_envelope_transfer_allows_negative_source_balance(client: TestClient, account_id: int):
+    und = _envelope_by_role(client, "undistributed_income")
+    food = client.post("/envelopes/", json={"name": "Sink"}).json()
+    client.post(
+        "/transactions/",
+        json={
+            "account_id": account_id,
+            "date": "2024-06-01",
+            "amount": "10.00",
+            "currency": "EUR",
+            "type": "income",
+            "envelope_id": und["id"],
+        },
+    )
+    res = client.post(
+        "/transactions/",
+        json={
+            "account_id": account_id,
+            "date": "2024-06-02",
+            "amount": "50.00",
+            "currency": "EUR",
+            "type": "envelope_transfer",
+            "source_envelope_id": und["id"],
+            "envelope_id": food["id"],
+        },
+    )
+    assert res.status_code == 201
+    by_id = {e["id"]: e for e in client.get("/envelopes/").json()}
+    assert float(by_id[und["id"]]["available_balance"]) == -40.0
+    assert float(by_id[food["id"]]["available_balance"]) == 50.0
+
+
+def test_list_transactions_filter_envelope_matches_source_or_dest(client: TestClient, account_id: int):
+    und = _envelope_by_role(client, "undistributed_income")
+    a = client.post("/envelopes/", json={"name": "A"}).json()
+    b = client.post("/envelopes/", json={"name": "B"}).json()
+    client.post(
+        "/transactions/",
+        json={
+            "account_id": account_id,
+            "date": "2024-06-01",
+            "amount": "100.00",
+            "currency": "EUR",
+            "type": "income",
+            "envelope_id": und["id"],
+        },
+    )
+    client.post(
+        "/transactions/",
+        json={
+            "account_id": account_id,
+            "date": "2024-06-02",
+            "amount": "30.00",
+            "currency": "EUR",
+            "type": "envelope_transfer",
+            "source_envelope_id": und["id"],
+            "envelope_id": a["id"],
+        },
+    )
+    r_und = client.get(f"/transactions/?envelope_id={und['id']}")
+    r_a = client.get(f"/transactions/?envelope_id={a['id']}")
+    assert r_und.json()["total"] == 2
+    assert r_a.json()["total"] == 1
+    r_b = client.get(f"/transactions/?envelope_id={b['id']}")
+    assert r_b.json()["total"] == 0
+
+
 def test_list_transactions_includes_transfer_by_counterparty_account(client: TestClient):
     a1 = client.post("/accounts/", json={"name": "A", "currency": "EUR"}).json()
     a2 = client.post("/accounts/", json={"name": "B", "currency": "EUR"}).json()
