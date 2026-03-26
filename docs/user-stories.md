@@ -16,7 +16,7 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 | 2 | [Default envelopes](#phase-15-2-default-envelopes) | ✅ Implemented | `feature/phase-15-envelope-ui` | `39e2a08` | 2026-03-22 |
 | 3 | [Category vs envelope column labels](#phase-15-3-category-vs-envelope-column-labels) | ✅ Implemented | `feature/phase-15-envelope-ui` | `8ec1f7e` | 2026-03-25 |
 | 4 | [Account transfers](#phase-15-4-account-transfers) | ✅ Implemented | `feature/phase-15-envelope-ui` | `8a123ae` | 2026-03-25 |
-| 5 | [Dashboard transaction modal parity with Finance](#phase-15-5-dashboard-transaction-modal-parity-with-finance) | ✅ Implemented | `feature/phase-15-envelope-ui` | `ff58be8` | 2026-03-26 |
+| 5 | [Dashboard transaction modal parity with Finance](#phase-15-5-dashboard-transaction-modal-parity-with-finance) | ✅ Implemented | `feature/phase-15-envelope-ui` | `b5752d1` | 2026-03-26 |
 | 6 | [Same category names for income and expense](#phase-15-6-same-category-names-for-income-and-expense) | ⬜ Not implemented | — | — | — |
 | 7 | [Category indentation](#phase-15-7-category-indentation) | ⬜ Not implemented | — | — | — |
 | 8 | [Income and expense categories settings column separation](#phase-15-8-income-and-expense-categories-settings-column-separation) | ⬜ Not implemented | — | — | — |
@@ -149,7 +149,7 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 **Status:** ✅ Implemented
 
 **Branch:** `feature/phase-15-envelope-ui`
-**Commit:** `6655dc0`
+**Commit:** `ff58be8`
 **Committed:** 2026-03-26
 
 **Implementation details**
