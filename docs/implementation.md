@@ -457,54 +457,15 @@ The app uses an in-app notification approach — no code signing, no auto-instal
 
 **Assumptions**: Implement in a **feature branch** (this repo: `feature/…`), then merge to `develop`.
 
-1. ✅ **Hierarchical envelopes** — implemented as below.
+**Detailed user stories** (name, description, behaviour, implementation notes): **[`docs/user-stories.md`](user-stories.md)** — section *Phase 15 — Enhancements*. Keep that file’s **Table of contents** updated whenever stories are added or renamed.
 
-**Behaviour**
+**Summary checklist**
 
-- Each envelope may have an optional **parent** (`parent_id` → `envelopes.id`). Names are unique **per parent** (roots: unique among top-level; children: unique among siblings).
-- **Deleting a parent removes its whole subtree** (all descendant envelopes). The UI must **confirm** after showing which envelopes will be deleted (`display_path` list). Leaf envelopes delete with a simple confirm.
-- API `GET/POST/PATCH /envelopes` responses include `parent_id` and computed **`display_path`**. List order is by `display_path` (case-insensitive). PATCH accepts `parent_id: null` to move an envelope to the top level.
-- **`GET /envelopes/{id}/deletion-impact`** — returns `{ envelopes: [{ id, display_path }] }` for the envelope and every descendant (sorted by path) so the client can build the confirmation message.
-- **`DELETE /envelopes/{id}`** — allowed for a **leaf** only. If the envelope has sub-envelopes, returns **409** unless **`?cascade_subenvelopes=true`**, in which case the backend deletes the subtree in leaf-first order (FK-safe). Transactions/plans keep amounts; `envelope_id` is cleared per existing FK rules.
-- Dashboard `envelope_name` fields use the same display path for recent transactions and budget rows (including built-in default envelope names).
-- **Default routing (Phase 15 item 2):** `POST`/`PATCH` `/transactions/` and confirmed **import** assign **Undistributed income** or **General expenses** when `envelope_id` is omitted or null, by transaction type.
-
-**Backend**
-
-- `models/finance.py` — `Envelope.parent_id`, `parent` / `children` relationships; partial unique indexes on SQLite (root name; parent+name for children).
-- `schemas/envelopes.py` — `EnvelopeCreate` / `EnvelopeUpdate` / `EnvelopeOut` (includes optional **`system_role`** on output); `EnvelopeDeletionItem` / `EnvelopeDeletionImpactOut` for the deletion preview.
-- `routers/envelopes.py` — validation, cycle prevention, deletion-impact, cascade delete; **system** rows: no delete (409), no non-null parent (400); `EnvelopeOut.system_role`.
-- `services/envelope_hierarchy.py` — `envelope_display_path`, descendants, subtree IDs, **post-order delete order**, deletion-impact list.
-- `routers/dashboard.py` — uses `envelope_display_path` for joined names.
-- `Envelope.system_role` (nullable, partial unique index) — `undistributed_income` / `general_expenses` for built-in roots.
-- `services/default_envelopes.py` — `get_default_envelope_ids`, `resolve_transaction_envelope_id`, `backfill_null_transaction_envelopes`; `main.py` lifespan runs backfill after migrations.
-- `routers/transactions.py` — assigns default envelope when `envelope_id` is null on create; on patch, fills null after merge.
-- `services/import_export.py` — `confirm_import` resolves null `envelope_id` like POST transactions.
-- Alembic: `a1b2c3d4e5f6_envelope_parent_hierarchy.py`, `b2c3d4e5f6a7_default_envelope_system_role.py`.
-
-**Frontend**
-
-- `src/api/client.ts` — `EnvelopeOut` (`parent_id`, **`display_path` optional**, **`system_role` optional**); `EnvelopeDeletionImpactOut` / `EnvelopeDeletionItem` for `GET …/deletion-impact`.
-- `src/utils/envelopes.ts` — **`flattenEnvelopesTree`** (depth-first, siblings A–Z by **local name**); **`envelopeTreeSegment`** for indented row text; **`indentedEnvelopeOptionLabel`** / **`parentEnvelopeChoicesTree`** for modal `<select>`s; **`orderEnvelopeBudgetRows`** for budget tables + dashboard widget; **`envelopeLabel`** for full display path (transaction column, delete copy, aria).
-- `FinancePage.vue` — **Envelopes** tab: tree list with **`envelopeTreeSegment`** + indent; **Transactions** table: **Category** column shows category name only; **Envelope** column uses **`envelopeLabel`** (display path); **Built-in** label instead of delete when `system_role` is set; **`requestDeleteEnvelope`** (subtree **`ConfirmDialog`**, cascade delete when needed) only for non-system rows.
-- `ConfirmDialog.vue` — optional **`title`** prop; message uses **`whitespace-pre-line`** so multi-line deletion lists render correctly.
-- `EnvelopeFormModal.vue`, `TransactionFormModal.vue`, `PlanFormModal.vue` — envelope/parent `<select>`s use **`flattenEnvelopesTree`** + **`indentedEnvelopeOptionLabel`** (NBSP indent); **`BudgetPage.vue`** plan groups and vs-actual table use tree order + indent.
-- `AppLayout.vue` — `min-h-0` on the main column / `<main>` so nested routes (Finance, Dashboard) get a bounded height and content is visible.
-- `DashboardPage.vue` — safe budget `percent_used`, header/contrast, **`v-else`** when the dashboard query is idle; loads **`/envelopes/`** so the budget widget matches Finance tree order/indent.
-- E2E: `tests/e2e/fixtures/api-mocks.ts` — `MOCK_ENVELOPES` includes built-in rows with `system_role`; `GET …/deletion-impact` returns `{ envelopes: [...] }`.
-- Tests: `backend/tests/test_envelopes.py` — hierarchy + system-envelope rules; `backend/tests/test_transactions.py` / `test_dashboard.py` — default envelope assignment; `backend/tests/conftest.py` — seeds system envelopes per test client session.
-
-2. ✅ **Default envelopes** — implemented as below.
-   - Two **system** root envelopes (``system_role`` on ``envelopes``): **Undistributed income** (`undistributed_income`) and **General expenses** (`general_expenses`). Created on app startup (after migrations) via ``services/default_envelopes.py``; pytest seeds the same rows in the test client fixture.
-   - **POST/PATCH** ``/transactions/``: if ``envelope_id`` is omitted or null, it is set to the matching system envelope by transaction **type** (income → undistributed, expense → general). Import confirm path uses the same rule.
-   - **Startup backfill**: existing rows with ``envelope_id IS NULL`` are updated to the appropriate default.
-   - **DELETE** a system envelope → **409**; **PATCH** ``parent_id`` to non-null on a system envelope → **400** (must stay top-level). Names may still be patched.
-   - **Frontend**: ``EnvelopeOut.system_role``; Finance Envelopes list shows **Built-in** instead of delete for system rows.
-3. ✅ **Category vs envelope column labels** — Any UI column titled **Category** shows the transaction’s **category** only (never the envelope as a fallback). **Envelope** is a separate column where needed.
-   - **`FinancePage.vue`** (transactions tab): replaced combined category/envelope cell with **`transactionCategoryLabel`** + **`transactionEnvelopeLabel`**; added **Envelope** column (`lg+`).
-   - **`DashboardPage.vue`** (recent transactions table): **Category** uses `category_name` only; **Envelope** uses `envelope_name` (API display path). Column breakpoints and **column order** are user-configurable (Settings → General); default order: Date, Envelope, Category, Notes, Account, Amount; visibility defaults: Category from `lg`, Envelope from `md`.
-4. ✅ **Account transfers** — `TransactionType.transfer` with `counterparty_account_id` (same currency as both accounts). One row: money leaves `account_id`, arrives at counterparty. Balances and list/export treat transfers on both sides; envelopes stay unset. UI: **Transfer** next to Income/Expense in `TransactionFormModal.vue` and `QuickAddModal.vue`; Finance table and dashboard recent tx show `From → To` and `↔` amount styling.
-5. In Dashboard page align the new transaction modal to have same form as the modal in Finance page
+1. ✅ Hierarchical envelopes  
+2. ✅ Default envelopes  
+3. ✅ Category vs envelope column labels  
+4. ✅ Account transfers  
+5. ⬜ Dashboard transaction modal parity with Finance page  
 
 ---
 
