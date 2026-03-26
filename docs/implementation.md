@@ -451,7 +451,7 @@ The app uses an in-app notification approach — no code signing, no auto-instal
 
 ## Phase 15 — Enhancements
 
-**Status:** 🔄 In progress — items **1–5** implemented; items **6–9** (see [`user-stories.md`](user-stories.md)) pending
+**Status:** 🔄 In progress — items **1–6** implemented; items **7–9** (see [`user-stories.md`](user-stories.md)) pending
 
 **Goal**: Specify needed features in detail
 
@@ -466,6 +466,7 @@ The app uses an in-app notification approach — no code signing, no auto-instal
 3. ✅ Category vs envelope column labels  
 4. ✅ Account transfers  
 5. ✅ Dashboard transaction modal parity with Finance page (`TransactionFormModal` + edit from recent list)  
+6. ✅ Same category names for income and expense (`UNIQUE(name, type)` + Alembic `2eb6678bcc4b`; 409 only for duplicate name **within** the same type)
 
 ---
 

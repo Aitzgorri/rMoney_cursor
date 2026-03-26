@@ -40,7 +40,10 @@ async def create_category(
         db.refresh(category)
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="A category with that name already exists")
+        raise HTTPException(
+            status_code=409,
+            detail="A category with that name already exists for this type",
+        )
     return category
 
 
@@ -61,7 +64,10 @@ async def update_category(
         db.refresh(category)
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="A category with that name already exists")
+        raise HTTPException(
+            status_code=409,
+            detail="A category with that name already exists for this type",
+        )
     return category
 
 

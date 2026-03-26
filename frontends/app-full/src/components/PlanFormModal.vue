@@ -102,7 +102,7 @@ const inputClass = 'w-full rounded-xl border border-gray-200 dark:border-gray-70
             <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Category <span class="normal-case font-normal">(optional)</span></label>
             <select v-model="form.category_id" :class="inputClass">
               <option :value="null">— none —</option>
-              <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
+              <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }} ({{ c.type }})</option>
             </select>
           </div>
 

@@ -17,7 +17,7 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 | 3 | [Category vs envelope column labels](#phase-15-3-category-vs-envelope-column-labels) | ✅ Implemented | `feature/phase-15-envelope-ui` | `8ec1f7e` | 2026-03-25 |
 | 4 | [Account transfers](#phase-15-4-account-transfers) | ✅ Implemented | `feature/phase-15-envelope-ui` | `8a123ae` | 2026-03-25 |
 | 5 | [Dashboard transaction modal parity with Finance](#phase-15-5-dashboard-transaction-modal-parity-with-finance) | ✅ Implemented | `feature/phase-15-envelope-ui` | `b5752d1` | 2026-03-26 |
-| 6 | [Same category names for income and expense](#phase-15-6-same-category-names-for-income-and-expense) | ⬜ Not implemented | — | — | — |
+| 6 | [Same category names for income and expense](#phase-15-6-same-category-names-for-income-and-expense) | ✅ Implemented | `feature/phase-15-envelope-ui` | — | — |
 | 7 | [Category indentation](#phase-15-7-category-indentation) | ⬜ Not implemented | — | — | — |
 | 8 | [Income and expense categories settings column separation](#phase-15-8-income-and-expense-categories-settings-column-separation) | ⬜ Not implemented | — | — | — |
 | 9 | [Add default categories](#phase-15-9-add-default-categories) | ⬜ Not implemented | — | — | — |
@@ -149,7 +149,7 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 **Status:** ✅ Implemented
 
 **Branch:** `feature/phase-15-envelope-ui`
-**Commit:** `ff58be8`
+**Commit:** `b5752d1`
 **Committed:** 2026-03-26
 
 **Implementation details**
@@ -167,15 +167,19 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 
 **Description:** As user I want to be able to set up categories with the same name for expense category and income category. Within income categories and expense categories there must not be categories with the same name
 
-**Status:** ⬜ Not implemented
+**Status:** ✅ Implemented
 
-**Branch:** —
-**Commit:** —
-**Committed:** —
+**Branch:** `feature/phase-15-envelope-ui`
+**Commit:** — *(fill after commit)*
+**Committed:** — *(fill after commit)*
 
 **Implementation details**
 
-- *None yet — tracked in [`implementation.md`](implementation.md) Phase 15 checklist.*
+- **ORM:** `Category` uses `UniqueConstraint("name", "type", name="uq_categories_name_type")` instead of a global unique `name` (`models/finance.py`).
+- **Migration:** `alembic/versions/2eb6678bcc4b_category_name_unique_per_type.py` rebuilds `categories` on SQLite (`PRAGMA foreign_keys=OFF`, copy rows, drop/rename) because the old `UNIQUE (name)` had no stable Alembic batch name.
+- **API:** `POST`/`PATCH` `/categories/` still return **409** on `IntegrityError`, with detail *“A category with that name already exists for this type”*.
+- **Tests:** `test_same_category_name_income_and_expense_allowed`, `test_duplicate_category_same_type_returns_409` (`tests/test_categories.py`).
+- **UI:** `PlanFormModal` category `<option>` labels append `(income)` / `(expense)` when names collide; Finance category rows already distinguish type via the colored dot.
 
 ---
 

@@ -21,9 +21,24 @@ def test_list_categories_filtered_by_type(client: TestClient):
     assert types == {"expense"}
 
 
-def test_duplicate_category_returns_409(client: TestClient):
-    client.post("/categories/", json={"name": "Groceries"})
-    assert client.post("/categories/", json={"name": "Groceries"}).status_code == 409
+def test_duplicate_category_same_type_returns_409(client: TestClient):
+    client.post("/categories/", json={"name": "Groceries", "type": "expense"})
+    assert (
+        client.post("/categories/", json={"name": "Groceries", "type": "expense"}).status_code
+        == 409
+    )
+
+
+def test_same_category_name_income_and_expense_allowed(client: TestClient):
+    a = client.post("/categories/", json={"name": "Misc", "type": "expense"})
+    b = client.post("/categories/", json={"name": "Misc", "type": "income"})
+    assert a.status_code == 201
+    assert b.status_code == 201
+    assert a.json()["id"] != b.json()["id"]
+    listed = client.get("/categories/").json()
+    misc = [c for c in listed if c["name"] == "Misc"]
+    assert len(misc) == 2
+    assert {c["type"] for c in misc} == {"expense", "income"}
 
 
 def test_update_category(client: TestClient):
