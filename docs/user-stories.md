@@ -227,7 +227,7 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 
 **Name:** Add default categories
 
-**Description:** As user I want to have with a fresh app installation default categories. These default categories shall be for expense: Car, Household and Miscellaneous. For income Employment, Rental and Other. Car shall have sub-categories Maintenance, Charging and Gasoline. Employment shall have sub-categories salary, bonus and Travel compensation.
+**Description:** As user I want to have with a fresh app installation default categories. These default categories shall be for expense: Car, Household and Miscellaneous. For income Employment, Rental and Other. Car shall have sub-categories Maintenance, Charging and Gasoline. Employment shall have sub-categories salary, bonus and Travel compensation. These categories shall not be different to any which the user will add. They serve as example for the user and may be edited or deleted as categories added by user.
 
 **Status:** ⬜ Not implemented
 
