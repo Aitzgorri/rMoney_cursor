@@ -43,20 +43,20 @@ test.describe('Dashboard', () => {
     await expect(page.getByText('v1.0.1')).toBeVisible()
   })
 
-  test('opens QuickAdd modal when add button is clicked', async ({ page }) => {
+  test('opens transaction modal when add button is clicked', async ({ page }) => {
     const addBtn = page.getByRole('button', { name: /add transaction/i })
     await expect(addBtn).toBeVisible()
     await addBtn.click()
 
-    await expect(page.getByRole('dialog', { name: /quick add transaction/i })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: /new transaction/i })).toBeVisible()
   })
 
-  test('closes QuickAdd modal with X button', async ({ page }) => {
+  test('closes transaction modal with X button', async ({ page }) => {
     await page.getByRole('button', { name: /add transaction/i }).click()
-    const dialog = page.getByRole('dialog', { name: /quick add transaction/i })
+    const dialog = page.getByRole('dialog', { name: /new transaction/i })
     await expect(dialog).toBeVisible()
 
-    await page.getByRole('button', { name: /close/i }).click()
+    await dialog.getByRole('button', { name: /close/i }).click()
     await expect(dialog).not.toBeVisible()
   })
 

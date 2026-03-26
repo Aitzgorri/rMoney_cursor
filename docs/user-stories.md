@@ -16,7 +16,7 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 | 2 | [Default envelopes](#phase-15-2-default-envelopes) | ✅ Implemented | `feature/phase-15-envelope-ui` | `39e2a08` | 2026-03-22 |
 | 3 | [Category vs envelope column labels](#phase-15-3-category-vs-envelope-column-labels) | ✅ Implemented | `feature/phase-15-envelope-ui` | `8ec1f7e` | 2026-03-25 |
 | 4 | [Account transfers](#phase-15-4-account-transfers) | ✅ Implemented | `feature/phase-15-envelope-ui` | `8a123ae` | 2026-03-25 |
-| 5 | [Dashboard transaction modal parity with Finance](#phase-15-5-dashboard-transaction-modal-parity-with-finance) | ⬜ Not implemented | — | — | — |
+| 5 | [Dashboard transaction modal parity with Finance](#phase-15-5-dashboard-transaction-modal-parity-with-finance) | ✅ Implemented | `feature/phase-15-envelope-ui` | `ff58be8` | 2026-03-26 |
 | 6 | [Same category names for income and expense](#phase-15-6-same-category-names-for-income-and-expense) | ⬜ Not implemented | — | — | — |
 | 7 | [Category indentation](#phase-15-7-category-indentation) | ⬜ Not implemented | — | — | — |
 | 8 | [Income and expense categories settings column separation](#phase-15-8-income-and-expense-categories-settings-column-separation) | ⬜ Not implemented | — | — | — |
@@ -146,15 +146,18 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 
 **Description:** The flow on the Dashboard to add or edit a transaction should expose the **same fields and behaviour** as the full transaction modal on the Finance page (categories, envelopes, payee, recurrence, transfer, etc.), not a reduced “quick add” only.
 
-**Status:** ⬜ Not implemented
+**Status:** ✅ Implemented
 
-**Branch:** —
-**Commit:** —
-**Committed:** —
+**Branch:** `feature/phase-15-envelope-ui`
+**Commit:** `6655dc0`
+**Committed:** 2026-03-26
 
 **Implementation details**
 
-- *None yet — tracked in [`implementation.md`](implementation.md) Phase 15 checklist.*
+- `DashboardPage.vue` uses shared **`TransactionFormModal.vue`** with the same queries as Finance: `/accounts/`, `/categories/`, `/envelopes/`, `/payees/`, `/recurrences/`.
+- **Add Transaction** header CTA and empty-state CTA open the modal for a new transaction; **Edit** (pencil) on each recent row loads **`GET /transactions/{id}`** then opens the modal (parity with Finance edit).
+- `TransactionFormModal.vue`: **Escape** closes the dialog (keyboard parity with the old quick-add panel).
+- Removed **`QuickAddModal.vue`** (dashboard-only); E2E mocks return full `TransactionOut` for `GET /transactions/{id}`; `MOCK_ACCOUNTS` matches `AccountOut` (`account_type`, no stray `type` field).
 
 ---
 

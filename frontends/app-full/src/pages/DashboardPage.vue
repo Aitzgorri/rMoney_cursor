@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { useQuery } from '@tanstack/vue-query'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import {
   LayoutDashboard,
   Plus,
@@ -10,6 +10,7 @@ import {
   PiggyBank,
   ArrowRight,
   Loader2,
+  Pencil,
 } from 'lucide-vue-next'
 import { useSettingsStore } from '@/stores/settings'
 import {
@@ -18,13 +19,46 @@ import {
   RECENT_TX_COLUMN_LABELS,
   type RecentTxColumnId,
 } from '@/stores/dashboardUi'
-import { apiGet, type DashboardData, type EnvelopeOut, type RecentTransaction } from '@/api/client'
+import {
+  apiGet,
+  type DashboardData,
+  type EnvelopeOut,
+  type RecentTransaction,
+  type AccountOut,
+  type CategoryOut,
+  type PayeeOut,
+  type RecurrenceOut,
+  type TransactionOut,
+} from '@/api/client'
 import { orderEnvelopeBudgetRows } from '@/utils/envelopes'
-import QuickAddModal from '@/components/QuickAddModal.vue'
+import TransactionFormModal from '@/components/TransactionFormModal.vue'
 
 const store = useSettingsStore()
 const dashboardUi = useDashboardUiStore()
-const showQuickAdd = ref(false)
+const qc = useQueryClient()
+
+const txModal = ref<{ open: boolean; item: TransactionOut | null }>({ open: false, item: null })
+
+const btnTxEdit =
+  'p-1.5 rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors shrink-0'
+
+function openNewTransaction() {
+  txModal.value = { open: true, item: null }
+}
+
+async function openEditTransaction(id: number) {
+  try {
+    const tx = await apiGet<TransactionOut>(`/transactions/${id}`)
+    txModal.value = { open: true, item: tx }
+  } catch {
+    /* optional: toast */
+  }
+}
+
+function onTxModalSuccess() {
+  qc.invalidateQueries({ queryKey: ['dashboard'] })
+  qc.invalidateQueries({ queryKey: ['transactions'] })
+}
 
 function rtxShow(id: RecentTxColumnId) {
   return recentTxCellShowClass(dashboardUi.recentTxTableColumns[id])
@@ -61,6 +95,26 @@ const { data, isLoading, isError, refetch } = useQuery<DashboardData>({
 const { data: envelopeList } = useQuery<EnvelopeOut[]>({
   queryKey: ['envelopes'],
   queryFn: () => apiGet('/envelopes/'),
+})
+
+const { data: accounts } = useQuery<AccountOut[]>({
+  queryKey: ['accounts'],
+  queryFn: () => apiGet('/accounts/'),
+})
+
+const { data: categories } = useQuery<CategoryOut[]>({
+  queryKey: ['categories'],
+  queryFn: () => apiGet('/categories/'),
+})
+
+const { data: payees } = useQuery<PayeeOut[]>({
+  queryKey: ['payees'],
+  queryFn: () => apiGet('/payees/'),
+})
+
+const { data: recurrences } = useQuery<RecurrenceOut[]>({
+  queryKey: ['recurrences'],
+  queryFn: () => apiGet('/recurrences/'),
 })
 
 const dashboardEnvelopeBudgetRows = computed(() =>
@@ -141,7 +195,8 @@ function budgetPct(used: unknown): number {
         </div>
       </div>
       <button
-        @click="showQuickAdd = true"
+        type="button"
+        @click="openNewTransaction"
         class="flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700
                text-white text-sm font-semibold transition-colors shrink-0"
       >
@@ -320,7 +375,7 @@ function budgetPct(used: unknown): number {
         <div v-if="data.recent_transactions.length === 0" class="px-5 py-10 text-center space-y-3">
           <p class="text-sm text-gray-400 dark:text-gray-500">No transactions yet.</p>
           <button
-            @click="showQuickAdd = true"
+            @click="openNewTransaction"
             class="inline-flex items-center gap-1.5 text-xs text-indigo-600 dark:text-indigo-400 font-medium"
           >
             <Plus class="w-3.5 h-3.5" />
@@ -342,6 +397,7 @@ function budgetPct(used: unknown): number {
                 >
                   {{ RECENT_TX_COLUMN_LABELS[colId] }}
                 </th>
+                <th class="px-2 py-2.5 w-12 text-right font-medium text-[11px] uppercase tracking-wider text-gray-400 dark:text-gray-500 hidden md:table-cell" />
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-50 dark:divide-gray-800">
@@ -366,6 +422,16 @@ function budgetPct(used: unknown): number {
                     </span>
                   </template>
                 </td>
+                <td class="px-2 py-3 text-right hidden md:table-cell">
+                  <button
+                    type="button"
+                    :class="btnTxEdit"
+                    aria-label="Edit transaction"
+                    @click="openEditTransaction(tx.id)"
+                  >
+                    <Pencil class="w-3.5 h-3.5" />
+                  </button>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -385,12 +451,22 @@ function budgetPct(used: unknown): number {
                   {{ fmtDate(tx.date) }} · {{ recentTxAccountLabel(tx) }}
                 </p>
               </div>
-              <span
-                class="text-sm font-bold tabular-nums shrink-0"
-                :class="recentTxAmountClass(tx)"
-              >
-                {{ recentTxAmountPrefix(tx) }}{{ fmt(tx.amount, tx.currency) }}
-              </span>
+              <div class="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  :class="btnTxEdit"
+                  aria-label="Edit transaction"
+                  @click="openEditTransaction(tx.id)"
+                >
+                  <Pencil class="w-3.5 h-3.5" />
+                </button>
+                <span
+                  class="text-sm font-bold tabular-nums"
+                  :class="recentTxAmountClass(tx)"
+                >
+                  {{ recentTxAmountPrefix(tx) }}{{ fmt(tx.amount, tx.currency) }}
+                </span>
+              </div>
             </li>
           </ul>
         </div>
@@ -459,10 +535,15 @@ function budgetPct(used: unknown): number {
     </div>
   </div>
 
-  <!-- ── Quick-add modal ─────────────────────────────────────────────────────── -->
-  <QuickAddModal
-    :open="showQuickAdd"
-    :accounts="data?.accounts ?? []"
-    @close="showQuickAdd = false"
+  <TransactionFormModal
+    :open="txModal.open"
+    :item="txModal.item"
+    :accounts="accounts ?? []"
+    :categories="categories ?? []"
+    :envelopes="envelopeList ?? []"
+    :payees="payees ?? []"
+    :recurrences="recurrences ?? []"
+    @close="txModal.open = false"
+    @success="onTxModalSuccess"
   />
 </template>

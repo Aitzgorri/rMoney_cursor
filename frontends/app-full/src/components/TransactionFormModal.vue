@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, computed } from 'vue'
+import { ref, watch, computed, onMounted, onUnmounted } from 'vue'
 import { X } from 'lucide-vue-next'
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import {
@@ -197,6 +197,12 @@ const { mutate, isPending } = useMutation({
 })
 
 const inputClass = 'w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-gray-900 dark:text-gray-100'
+
+function onDocumentKeydown(e: KeyboardEvent) {
+  if (props.open && e.key === 'Escape') emit('close')
+}
+onMounted(() => document.addEventListener('keydown', onDocumentKeydown))
+onUnmounted(() => document.removeEventListener('keydown', onDocumentKeydown))
 </script>
 
 <template>
@@ -208,7 +214,7 @@ const inputClass = 'w-full rounded-xl border border-gray-200 dark:border-gray-70
 
         <div class="flex items-center justify-between">
           <h2 id="transaction-modal-title" class="font-bold text-gray-900 dark:text-gray-100">{{ item ? 'Edit Transaction' : 'New Transaction' }}</h2>
-          <button @click="emit('close')" class="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"><X class="w-4 h-4" /></button>
+          <button type="button" aria-label="Close" @click="emit('close')" class="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"><X class="w-4 h-4" aria-hidden="true" /></button>
         </div>
 
         <div v-if="accounts.length === 0" class="text-center py-4 text-sm text-gray-500 dark:text-gray-400">
@@ -231,9 +237,12 @@ const inputClass = 'w-full rounded-xl border border-gray-200 dark:border-gray-70
 
           <!-- Amount + currency -->
           <div class="flex gap-2">
-            <input v-model="form.amount" type="number" min="0.01" step="0.01" placeholder="0.00" required
-              class="flex-1 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500 text-gray-900 dark:text-gray-100" />
-            <span class="px-3 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 text-sm font-mono font-semibold text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700 shrink-0">{{ form.currency }}</span>
+            <div class="flex-1 space-y-1.5 min-w-0">
+              <label for="transaction-modal-amount" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Amount</label>
+              <input id="transaction-modal-amount" v-model="form.amount" type="number" min="0.01" step="0.01" placeholder="0.00" required
+                class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500 text-gray-900 dark:text-gray-100" />
+            </div>
+            <span class="self-end px-3 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 text-sm font-mono font-semibold text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700 shrink-0 mb-px">{{ form.currency }}</span>
           </div>
 
           <!-- Transfer: From / To + Date -->
@@ -242,41 +251,41 @@ const inputClass = 'w-full rounded-xl border border-gray-200 dark:border-gray-70
               Add at least two accounts to move money between them.
             </p>
             <div class="space-y-1.5">
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">From</label>
-              <select v-model="form.account_id" :class="inputClass">
+              <label for="transaction-modal-from-account" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">From</label>
+              <select id="transaction-modal-from-account" v-model="form.account_id" :class="inputClass">
                 <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
               </select>
             </div>
             <div class="space-y-1.5">
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">To</label>
-              <select v-model="form.counterparty_account_id" :disabled="transferToChoices.length === 0" :class="inputClass">
+              <label for="transaction-modal-to-account" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">To</label>
+              <select id="transaction-modal-to-account" v-model="form.counterparty_account_id" :disabled="transferToChoices.length === 0" :class="inputClass">
                 <option v-for="a in transferToChoices" :key="a.id" :value="a.id">{{ a.name }}</option>
               </select>
             </div>
             <div class="space-y-1.5">
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Date</label>
-              <input v-model="form.date" type="date" :class="inputClass" required />
+              <label for="transaction-modal-date" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Date</label>
+              <input id="transaction-modal-date" v-model="form.date" type="date" :class="inputClass" required />
             </div>
           </template>
 
           <!-- Income / expense: Account + Date -->
           <div v-else class="grid grid-cols-2 gap-3">
             <div class="space-y-1.5">
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Account</label>
-              <select v-model="form.account_id" :class="inputClass">
+              <label for="transaction-modal-account" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Account</label>
+              <select id="transaction-modal-account" v-model="form.account_id" :class="inputClass">
                 <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
               </select>
             </div>
             <div class="space-y-1.5">
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Date</label>
-              <input v-model="form.date" type="date" :class="inputClass" required />
+              <label for="transaction-modal-date-ie" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Date</label>
+              <input id="transaction-modal-date-ie" v-model="form.date" type="date" :class="inputClass" required />
             </div>
           </div>
 
           <!-- Payee (autocomplete) -->
           <div v-if="form.type !== 'transfer'" class="space-y-1.5">
-            <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Payee <span class="normal-case font-normal">(optional)</span></label>
-            <input v-model="payeeName" list="payee-list" :class="inputClass" placeholder="Type or select…" autocomplete="off" />
+            <label for="transaction-modal-payee" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Payee <span class="normal-case font-normal">(optional)</span></label>
+            <input id="transaction-modal-payee" v-model="payeeName" list="payee-list" :class="inputClass" placeholder="Type or select…" autocomplete="off" />
             <datalist id="payee-list">
               <option v-for="p in payees" :key="p.id" :value="p.name" />
             </datalist>
@@ -285,15 +294,15 @@ const inputClass = 'w-full rounded-xl border border-gray-200 dark:border-gray-70
           <!-- Category + Envelope -->
           <div v-if="form.type !== 'transfer'" class="grid grid-cols-2 gap-3">
             <div class="space-y-1.5">
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Category</label>
-              <select v-model="form.category_id" :class="inputClass">
+              <label for="transaction-modal-category" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Category</label>
+              <select id="transaction-modal-category" v-model="form.category_id" :class="inputClass">
                 <option :value="null">— none —</option>
                 <option v-for="c in filteredCategories" :key="c.id" :value="c.id">{{ c.name }}</option>
               </select>
             </div>
             <div class="space-y-1.5">
-              <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Envelope</label>
-              <select v-model="form.envelope_id" :class="inputClass">
+              <label for="transaction-modal-envelope" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Envelope</label>
+              <select id="transaction-modal-envelope" v-model="form.envelope_id" :class="inputClass">
                 <option :value="null">— none —</option>
                 <option v-for="{ env, depth } in envelopesTreeRows" :key="env.id" :value="env.id">
                   {{ indentedEnvelopeOptionLabel(depth, env) }}
@@ -304,20 +313,20 @@ const inputClass = 'w-full rounded-xl border border-gray-200 dark:border-gray-70
 
           <!-- Notes -->
           <div class="space-y-1.5">
-            <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Notes <span class="normal-case font-normal">(optional)</span></label>
-            <input v-model="form.notes" :class="inputClass" placeholder="e.g. Grocery run, Monthly salary…" maxlength="200" />
+            <label for="transaction-modal-notes" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Notes <span class="normal-case font-normal">(optional)</span></label>
+            <input id="transaction-modal-notes" v-model="form.notes" :class="inputClass" placeholder="e.g. Grocery run, Monthly salary…" maxlength="200" />
           </div>
 
           <!-- Recurrence -->
           <div v-if="form.type !== 'transfer'" class="space-y-1.5">
-            <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Recurrence <span class="normal-case font-normal">(optional)</span></label>
-            <select v-model="form.recurrence_id" :class="inputClass">
+            <label for="transaction-modal-recurrence" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Recurrence <span class="normal-case font-normal">(optional)</span></label>
+            <select id="transaction-modal-recurrence" v-model="form.recurrence_id" :class="inputClass">
               <option :value="null">— none —</option>
               <option v-for="r in recurrences" :key="r.id" :value="r.id">{{ r.frequency }} — next: {{ r.next_due_date }}</option>
             </select>
           </div>
 
-          <p v-if="errorMsg" class="text-sm text-red-500">{{ errorMsg }}</p>
+          <p v-if="errorMsg" role="alert" class="text-sm text-red-500">{{ errorMsg }}</p>
           <button type="submit" :disabled="submitDisabled || isPending"
             class="w-full py-3 rounded-xl font-semibold text-sm text-white transition-colors disabled:opacity-50"
             :class="form.type === 'income'

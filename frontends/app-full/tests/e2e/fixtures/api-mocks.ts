@@ -24,8 +24,22 @@ export const MOCK_SETTINGS = {
 }
 
 export const MOCK_ACCOUNTS = [
-  { id: 1, name: 'Checking',  type: 'bank',  currency: 'EUR', balance: '1500.00', is_active: true },
-  { id: 2, name: 'Savings',   type: 'bank',  currency: 'EUR', balance: '8200.00', is_active: true },
+  {
+    id: 1,
+    name: 'Checking',
+    currency: 'EUR',
+    account_type: 'bank',
+    description: null,
+    is_active: true,
+  },
+  {
+    id: 2,
+    name: 'Savings',
+    currency: 'EUR',
+    account_type: 'bank',
+    description: null,
+    is_active: true,
+  },
 ]
 
 export const MOCK_DASHBOARD = {
@@ -65,13 +79,48 @@ export const MOCK_TRANSACTIONS = {
     {
       id: 1, date: '2025-03-15', amount: '45.00', currency: 'EUR',
       type: 'expense', account_id: 1, account_name: 'Checking',
-      notes: 'Groceries', payee_id: null, category_id: null,
-      envelope_id: null, recurrence_id: null,
+      notes: 'Groceries', payee_id: null, category_id: 1,
+      envelope_id: 1, recurrence_id: null, counterparty_account_id: null,
     },
   ],
   total: 1,
   page: 1,
   page_size: 50,
+}
+
+/** Full `TransactionOut` for GET `/transactions/{id}` (Dashboard edit). */
+export const MOCK_TRANSACTION_DETAIL_1 = {
+  id: 1,
+  account_id: 1,
+  date: '2025-03-15',
+  amount: '45.00',
+  currency: 'EUR',
+  type: 'expense',
+  category_id: 1,
+  envelope_id: 1,
+  payee_id: null,
+  notes: 'Groceries',
+  recurrence_id: null,
+  counterparty_account_id: null,
+  created_at: '2025-01-01T00:00:00',
+  updated_at: '2025-01-01T00:00:00',
+}
+
+export const MOCK_TRANSACTION_DETAIL_2 = {
+  id: 2,
+  account_id: 1,
+  date: '2025-03-14',
+  amount: '2800.00',
+  currency: 'EUR',
+  type: 'income',
+  category_id: 2,
+  envelope_id: null,
+  payee_id: null,
+  notes: 'Salary',
+  recurrence_id: null,
+  counterparty_account_id: null,
+  created_at: '2025-01-01T00:00:00',
+  updated_at: '2025-01-01T00:00:00',
 }
 
 export const MOCK_CATEGORIES = [
@@ -157,8 +206,23 @@ export async function mockApi(page: Page, options: {
   await page.route(`${BASE}/dashboard/`, route =>
     route.fulfill({ json: MOCK_DASHBOARD }))
 
-  await page.route(`${BASE}/transactions/**`, route =>
-    route.fulfill({ json: MOCK_TRANSACTIONS }))
+  await page.route(`${BASE}/transactions/**`, async route => {
+    const url = new URL(route.request().url())
+    const method = route.request().method()
+    const detailMatch = url.pathname.match(/\/transactions\/(\d+)$/)
+    if (method === 'GET' && detailMatch) {
+      const id = detailMatch[1]
+      const one =
+        id === '1'
+          ? MOCK_TRANSACTION_DETAIL_1
+          : id === '2'
+            ? MOCK_TRANSACTION_DETAIL_2
+            : null
+      if (one) return route.fulfill({ json: one })
+      return route.fulfill({ status: 404, body: '{}' })
+    }
+    return route.fulfill({ json: MOCK_TRANSACTIONS })
+  })
 
   await page.route(`${BASE}/accounts/**`, route =>
     route.fulfill({ json: MOCK_ACCOUNTS }))

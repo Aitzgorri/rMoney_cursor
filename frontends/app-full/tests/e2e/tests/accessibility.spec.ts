@@ -62,14 +62,14 @@ test.describe('Accessibility — WCAG 2.1 AA', () => {
     await checkA11y(page, 'Settings')
   })
 
-  test('QuickAdd dialog has no violations when open', async ({ page }) => {
+  test('Dashboard transaction dialog has no violations when open', async ({ page }) => {
     await mockApi(page, { wizardCompleted: true })
     await page.goto('/')
     await page.waitForLoadState('networkidle')
 
     await page.getByRole('button', { name: /add transaction/i }).click()
-    await page.getByRole('dialog', { name: /quick add transaction/i }).waitFor()
-    await checkA11y(page, 'QuickAdd dialog')
+    await page.getByRole('dialog', { name: /new transaction/i }).waitFor()
+    await checkA11y(page, 'Dashboard transaction dialog')
   })
 
   test('ConfirmDialog has no violations when open', async ({ page }) => {
@@ -101,15 +101,15 @@ test.describe('Keyboard Navigation', () => {
     expect(found).toBe(true)
   })
 
-  test('QuickAdd dialog can be closed with Escape', async ({ page }) => {
+  test('Dashboard transaction dialog can be closed with Escape', async ({ page }) => {
     await mockApi(page, { wizardCompleted: true })
     await page.goto('/')
     await page.waitForLoadState('networkidle')
 
     await page.getByRole('button', { name: /add transaction/i }).click()
-    await page.getByRole('dialog', { name: /quick add transaction/i }).waitFor()
+    await page.getByRole('dialog', { name: /new transaction/i }).waitFor()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog', { name: /quick add transaction/i })).not.toBeVisible()
+    await expect(page.getByRole('dialog', { name: /new transaction/i })).not.toBeVisible()
   })
 
   test('ConfirmDialog can be cancelled with Escape', async ({ page }) => {

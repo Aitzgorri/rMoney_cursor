@@ -331,7 +331,7 @@ This phase is about learning the toolchain, not building features.
 - `schemas/dashboard.py` — `AccountBalanceOut`, `RecentTransactionOut`, `EnvelopeBudgetOut`, `UpcomingRecurrenceOut`, `DashboardOut`
 - 18 new backend tests (154 total, all passing)
 - `src/api/client.ts` — typed `apiGet` / `apiPost` helpers + all domain interfaces
-- `src/components/QuickAddModal.vue` — animated slide-up modal with income/expense toggle, account picker, currency auto-fill, date, amount, and notes; invalidates dashboard query on success
+- `TransactionFormModal.vue` on the dashboard — same add/edit transaction flow as Finance (income / expense / transfer, payee, category, envelope, recurrence); invalidates dashboard and transactions queries on success
 - `DashboardPage.vue` — full implementation: account balance cards, budget progress bars (green/amber/red by usage %), upcoming recurrences with days-until colour-coding, recent transactions table (desktop) / card list (mobile), income/expense summary tiles; loading spinner, error state, empty states throughout; **Recent transactions** column visibility per Tailwind breakpoint (`md` / `lg` / `xl` or hidden) and **drag-to-reorder** column order via Settings → General (`stores/dashboardUi.ts`, localStorage); default order: Date, Envelope, Category, Notes / Payee, Account, Amount; visibility defaults: **Category** from desktop (`lg`), **Envelope** from tablet (`md`), other columns from tablet (`md`)
 
 ---
@@ -451,7 +451,7 @@ The app uses an in-app notification approach — no code signing, no auto-instal
 
 ## Phase 15 — Enhancements
 
-**Status:** 🔄 In progress — items **1–4** implemented; item **5** (Dashboard transaction modal parity with Finance) pending
+**Status:** 🔄 In progress — items **1–5** implemented; items **6–9** (see [`user-stories.md`](user-stories.md)) pending
 
 **Goal**: Specify needed features in detail
 
@@ -465,7 +465,7 @@ The app uses an in-app notification approach — no code signing, no auto-instal
 2. ✅ Default envelopes  
 3. ✅ Category vs envelope column labels  
 4. ✅ Account transfers  
-5. ⬜ Dashboard transaction modal parity with Finance page  
+5. ✅ Dashboard transaction modal parity with Finance page (`TransactionFormModal` + edit from recent list)  
 
 ---
 
