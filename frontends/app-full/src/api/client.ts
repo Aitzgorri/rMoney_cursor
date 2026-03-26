@@ -203,8 +203,20 @@ export interface CategoryOut {
   id: number
   name: string
   type: 'income' | 'expense'
+  parent_id: number | null
+  /** Full path e.g. `Car › Gas`; older backends may omit (use `name`). */
+  display_path?: string | null
   created_at: string
   updated_at: string
+}
+
+export interface CategoryDeletionItem {
+  id: number
+  display_path: string
+}
+
+export interface CategoryDeletionImpactOut {
+  categories: CategoryDeletionItem[]
 }
 
 export interface EnvelopeOut {

@@ -4,6 +4,7 @@ import { X } from 'lucide-vue-next'
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import { apiPost, apiPatch, type PlanOut, type EnvelopeOut, type CategoryOut } from '@/api/client'
 import { flattenEnvelopesTree, indentedEnvelopeOptionLabel } from '@/utils/envelopes'
+import { categoryLabel } from '@/utils/categories'
 
 const props = defineProps<{
   open: boolean
@@ -102,7 +103,7 @@ const inputClass = 'w-full rounded-xl border border-gray-200 dark:border-gray-70
             <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Category <span class="normal-case font-normal">(optional)</span></label>
             <select v-model="form.category_id" :class="inputClass">
               <option :value="null">— none —</option>
-              <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }} ({{ c.type }})</option>
+              <option v-for="c in categories" :key="c.id" :value="c.id">{{ categoryLabel(c) }} ({{ c.type }})</option>
             </select>
           </div>
 

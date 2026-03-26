@@ -32,6 +32,7 @@ from schemas.dashboard import (
     RecentTransactionOut,
     UpcomingRecurrenceOut,
 )
+from services.category_hierarchy import category_display_path
 from services.envelope_hierarchy import envelope_display_path
 
 log = structlog.get_logger()
@@ -169,7 +170,9 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
             counterparty_account_name=tx.counterparty_account.name
             if tx.counterparty_account
             else None,
-            category_name=tx.category.name if tx.category else None,
+            category_name=category_display_path(db, tx.category)
+            if tx.category
+            else None,
             envelope_name=envelope_display_path(db, tx.envelope)
             if tx.envelope
             else None,

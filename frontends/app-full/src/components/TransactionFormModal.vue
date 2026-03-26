@@ -8,6 +8,7 @@ import {
   type EnvelopeOut, type PayeeOut, type RecurrenceOut,
 } from '@/api/client'
 import { flattenEnvelopesTree, indentedEnvelopeOptionLabel } from '@/utils/envelopes'
+import { flattenCategoriesTree, indentedCategoryOptionLabel } from '@/utils/categories'
 
 const props = defineProps<{
   open: boolean
@@ -41,12 +42,11 @@ const form = ref({
 // Payee is handled as a name string; resolved to ID on submit.
 const payeeName = ref('')
 
-// Filtered categories by current type (transfers do not use categories).
-const filteredCategories = computed(() =>
-  form.value.type === 'transfer'
-    ? []
-    : props.categories.filter(c => c.type === form.value.type),
-)
+/** Tree order for category `<select>` (current transaction type). */
+const categoryRows = computed(() => {
+  if (form.value.type === 'transfer') return []
+  return flattenCategoriesTree(props.categories, form.value.type)
+})
 
 const transferToChoices = computed(() =>
   props.accounts.filter(a => a.id !== form.value.account_id),
@@ -297,7 +297,9 @@ onUnmounted(() => document.removeEventListener('keydown', onDocumentKeydown))
               <label for="transaction-modal-category" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Category</label>
               <select id="transaction-modal-category" v-model="form.category_id" :class="inputClass">
                 <option :value="null">— none —</option>
-                <option v-for="c in filteredCategories" :key="c.id" :value="c.id">{{ c.name }}</option>
+                <option v-for="{ cat, depth } in categoryRows" :key="cat.id" :value="cat.id">
+                  {{ indentedCategoryOptionLabel(depth, cat) }}
+                </option>
               </select>
             </div>
             <div class="space-y-1.5">

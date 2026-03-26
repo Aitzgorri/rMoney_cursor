@@ -124,8 +124,24 @@ export const MOCK_TRANSACTION_DETAIL_2 = {
 }
 
 export const MOCK_CATEGORIES = [
-  { id: 1, name: 'Food',    type: 'expense' },
-  { id: 2, name: 'Salary',  type: 'income' },
+  {
+    id: 1,
+    name: 'Food',
+    type: 'expense',
+    parent_id: null,
+    display_path: 'Food',
+    created_at: '2025-01-01T00:00:00',
+    updated_at: '2025-01-01T00:00:00',
+  },
+  {
+    id: 2,
+    name: 'Salary',
+    type: 'income',
+    parent_id: null,
+    display_path: 'Salary',
+    created_at: '2025-01-01T00:00:00',
+    updated_at: '2025-01-01T00:00:00',
+  },
 ]
 
 export const MOCK_ENVELOPES = [
@@ -227,8 +243,21 @@ export async function mockApi(page: Page, options: {
   await page.route(`${BASE}/accounts/**`, route =>
     route.fulfill({ json: MOCK_ACCOUNTS }))
 
-  await page.route(`${BASE}/categories/**`, route =>
-    route.fulfill({ json: MOCK_CATEGORIES }))
+  await page.route(`${BASE}/categories/**`, route => {
+    const url = route.request().url()
+    const method = route.request().method()
+    if (method === 'GET' && url.includes('/deletion-impact')) {
+      return route.fulfill({
+        json: {
+          categories: MOCK_CATEGORIES.map(c => ({
+            id: c.id,
+            display_path: c.display_path ?? c.name,
+          })),
+        },
+      })
+    }
+    return route.fulfill({ json: MOCK_CATEGORIES })
+  })
 
   await page.route(`${BASE}/envelopes/**`, route => {
     const url = route.request().url()

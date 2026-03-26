@@ -53,3 +53,45 @@ def test_delete_category(client: TestClient):
     cid = r.json()["id"]
     assert client.delete(f"/categories/{cid}").status_code == 204
     assert client.get(f"/categories/{cid}").status_code == 404
+
+
+def test_create_subcategory_inherits_parent_type_and_display_path(client: TestClient):
+    root = client.post("/categories/", json={"name": "Car", "type": "expense"}).json()
+    sub = client.post(
+        "/categories/",
+        json={"name": "Gas", "type": "income", "parent_id": root["id"]},
+    ).json()
+    assert sub["type"] == "expense"
+    assert sub["parent_id"] == root["id"]
+    assert sub["display_path"] == "Car › Gas"
+
+
+def test_duplicate_sibling_category_name_returns_409(client: TestClient):
+    root = client.post("/categories/", json={"name": "Home", "type": "expense"}).json()
+    client.post("/categories/", json={"name": "Utils", "parent_id": root["id"]})
+    dup = client.post("/categories/", json={"name": "Utils", "parent_id": root["id"]})
+    assert dup.status_code == 409
+
+
+def test_delete_category_with_children_requires_cascade(client: TestClient):
+    root = client.post("/categories/", json={"name": "Root", "type": "expense"}).json()
+    client.post("/categories/", json={"name": "Child", "parent_id": root["id"]})
+    assert client.delete(f"/categories/{root['id']}").status_code == 409
+    assert (
+        client.delete(f"/categories/{root['id']}?cascade_subcategories=true").status_code
+        == 204
+    )
+    assert client.get(f"/categories/{root['id']}").status_code == 404
+
+
+def test_category_deletion_impact_lists_subtree(client: TestClient):
+    root = client.post("/categories/", json={"name": "A", "type": "expense"}).json()
+    child = client.post(
+        "/categories/", json={"name": "B", "parent_id": root["id"]}
+    ).json()
+    res = client.get(f"/categories/{root['id']}/deletion-impact")
+    assert res.status_code == 200
+    paths = {x["display_path"] for x in res.json()["categories"]}
+    assert paths == {"A", "A › B"}
+    ids = {x["id"] for x in res.json()["categories"]}
+    assert ids == {root["id"], child["id"]}

@@ -2,7 +2,8 @@
 import { ref, computed } from 'vue'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { Wallet, Building2, Tag as TagIcon, FolderTree, Repeat, Plus, Pencil, Trash2, ToggleLeft, ToggleRight, Search, ChevronLeft, ChevronRight } from 'lucide-vue-next'
-import { apiGet, apiPatch, apiDelete, type AccountOut, type CategoryOut, type EnvelopeOut, type EnvelopeDeletionImpactOut, type PayeeOut, type RecurrenceOut, type TransactionOut, type TransactionListOut } from '@/api/client'
+import { apiGet, apiPatch, apiDelete, type AccountOut, type CategoryOut, type CategoryDeletionImpactOut, type EnvelopeOut, type EnvelopeDeletionImpactOut, type PayeeOut, type RecurrenceOut, type TransactionOut, type TransactionListOut } from '@/api/client'
+import { categoryLabel, categoryTreeSegment, flattenCategoriesTree } from '@/utils/categories'
 import { envelopeLabel, envelopeTreeSegment, flattenEnvelopesTree } from '@/utils/envelopes'
 import TransactionFormModal from '@/components/TransactionFormModal.vue'
 import AccountFormModal from '@/components/AccountFormModal.vue'
@@ -34,12 +35,16 @@ const { data: recurrences} = useQuery<RecurrenceOut[]>({ queryKey: ['recurrences
 /** Envelope rows for Envelopes tab (defensive against undefined `envelopes` / missing `display_path`). */
 const envelopesTree = computed(() => flattenEnvelopesTree(envelopes.value ?? []))
 
+const expenseCategoryRows = computed(() => flattenCategoriesTree(categories.value ?? [], 'expense'))
+const incomeCategoryRows = computed(() => flattenCategoriesTree(categories.value ?? [], 'income'))
+
 function setFinanceTab(id: Tab) {
   activeTab.value = id
 }
 
 function transactionCategoryLabel(tx: TransactionOut): string {
-  return categories.value?.find(c => c.id === tx.category_id)?.name ?? '—'
+  const c = categories.value?.find(x => x.id === tx.category_id)
+  return c ? categoryLabel(c) : '—'
 }
 
 function transactionEnvelopeLabel(tx: TransactionOut): string {
@@ -123,7 +128,14 @@ function runConfirm() { confirm.value.onConfirm(); confirm.value.open = false }
 // ── Delete mutations ──────────────────────────────────────────────────────────
 const delTx  = useMutation({ mutationFn: (id: number) => apiDelete(`/transactions/${id}`),   onSuccess: () => { qc.invalidateQueries({ queryKey: ['transactions'] }); qc.invalidateQueries({ queryKey: ['dashboard'] }) } })
 const delAcc = useMutation({ mutationFn: (id: number) => apiDelete(`/accounts/${id}`),       onSuccess: () => { qc.invalidateQueries({ queryKey: ['accounts'] }) } })
-const delCat = useMutation({ mutationFn: (id: number) => apiDelete(`/categories/${id}`),     onSuccess: () => { qc.invalidateQueries({ queryKey: ['categories'] }) } })
+const delCat = useMutation({
+  mutationFn: ({ id, cascade }: { id: number; cascade: boolean }) =>
+    apiDelete(cascade ? `/categories/${id}?cascade_subcategories=true` : `/categories/${id}`),
+  onSuccess: () => {
+    qc.invalidateQueries({ queryKey: ['categories'] })
+    qc.invalidateQueries({ queryKey: ['dashboard'] })
+  },
+})
 const delEnv = useMutation({
   mutationFn: ({ id, cascade }: { id: number; cascade: boolean }) =>
     apiDelete(cascade ? `/envelopes/${id}?cascade_subenvelopes=true` : `/envelopes/${id}`),
@@ -133,6 +145,22 @@ const delEnv = useMutation({
     qc.invalidateQueries({ queryKey: ['plans'] })
   },
 })
+
+async function requestDeleteCategory(cat: CategoryOut) {
+  try {
+    const impact = await apiGet<CategoryDeletionImpactOut>(`/categories/${cat.id}/deletion-impact`)
+    const multi = impact.categories.length > 1
+    const bulletList = impact.categories.map(c => `• ${c.display_path}`).join('\n')
+    const title = multi ? 'Delete categories?' : 'Delete category?'
+    const message = multi
+      ? `The following ${impact.categories.length} categories will be permanently deleted:\n\n${bulletList}\n\nTransactions and plans will keep their amounts but will no longer be linked to these categories.\n\nThis cannot be undone.`
+      : `Delete "${impact.categories[0]!.display_path}"? This cannot be undone.`
+    openConfirm(message, () => delCat.mutate({ id: cat.id, cascade: multi }), title)
+  }
+  catch {
+    window.alert('Could not load which categories would be deleted. Check that the backend is running.')
+  }
+}
 
 async function requestDeleteEnvelope(env: EnvelopeOut) {
   try {
@@ -360,14 +388,44 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
           <div class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden">
             <div v-if="!categories || categories.length === 0" class="px-5 py-8 text-center text-sm text-gray-400 dark:text-gray-500">No categories yet.</div>
             <ul v-else class="divide-y divide-gray-50 dark:divide-gray-800">
-              <li v-for="cat in categories" :key="cat.id" class="px-4 py-3 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-gray-800/50">
-                <div class="flex items-center gap-2">
-                  <span class="w-2 h-2 rounded-full" :class="cat.type === 'income' ? 'bg-emerald-500' : 'bg-red-400'" />
-                  <span class="text-sm text-gray-700 dark:text-gray-300">{{ cat.name }}</span>
+              <li class="px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500 bg-gray-50/80 dark:bg-gray-800/40">
+                Expense
+              </li>
+              <template v-if="expenseCategoryRows.length === 0">
+                <li class="px-4 py-3 text-sm text-gray-400 dark:text-gray-500">No expense categories.</li>
+              </template>
+              <li v-for="{ cat, depth } in expenseCategoryRows" :key="cat.id"
+                class="px-4 py-3 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-gray-800/50">
+                <div
+                  class="flex items-center gap-2 min-w-0 flex-1"
+                  :style="{ paddingLeft: `${depth * 14}px` }"
+                >
+                  <span class="w-2 h-2 shrink-0 rounded-full bg-red-400" />
+                  <span class="text-sm text-gray-700 dark:text-gray-300 truncate">{{ categoryTreeSegment(cat) }}</span>
                 </div>
-                <div class="flex gap-0.5">
-                  <button type="button" :class="btnSecondary" :aria-label="`Edit category ${cat.name}`" @click="catModal = { open: true, item: cat }"><Pencil class="w-3.5 h-3.5" /></button>
-                  <button type="button" :class="btnDanger" :aria-label="`Delete category ${cat.name}`" @click="openConfirm(`Delete category '${cat.name}'?`, () => delCat.mutate(cat.id))"><Trash2 class="w-3.5 h-3.5" /></button>
+                <div class="flex gap-0.5 shrink-0">
+                  <button type="button" :class="btnSecondary" :aria-label="`Edit category ${categoryLabel(cat)}`" @click="catModal = { open: true, item: cat }"><Pencil class="w-3.5 h-3.5" /></button>
+                  <button type="button" :class="btnDanger" :aria-label="`Delete category ${categoryLabel(cat)}`" @click="requestDeleteCategory(cat)"><Trash2 class="w-3.5 h-3.5" /></button>
+                </div>
+              </li>
+              <li class="px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500 bg-gray-50/80 dark:bg-gray-800/40 border-t border-gray-100 dark:border-gray-800">
+                Income
+              </li>
+              <template v-if="incomeCategoryRows.length === 0">
+                <li class="px-4 py-3 text-sm text-gray-400 dark:text-gray-500">No income categories.</li>
+              </template>
+              <li v-for="{ cat, depth } in incomeCategoryRows" :key="cat.id"
+                class="px-4 py-3 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-gray-800/50">
+                <div
+                  class="flex items-center gap-2 min-w-0 flex-1"
+                  :style="{ paddingLeft: `${depth * 14}px` }"
+                >
+                  <span class="w-2 h-2 shrink-0 rounded-full bg-emerald-500" />
+                  <span class="text-sm text-gray-700 dark:text-gray-300 truncate">{{ categoryTreeSegment(cat) }}</span>
+                </div>
+                <div class="flex gap-0.5 shrink-0">
+                  <button type="button" :class="btnSecondary" :aria-label="`Edit category ${categoryLabel(cat)}`" @click="catModal = { open: true, item: cat }"><Pencil class="w-3.5 h-3.5" /></button>
+                  <button type="button" :class="btnDanger" :aria-label="`Delete category ${categoryLabel(cat)}`" @click="requestDeleteCategory(cat)"><Trash2 class="w-3.5 h-3.5" /></button>
                 </div>
               </li>
             </ul>
@@ -464,7 +522,13 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
     @close="txModal.open = false" @success="qc.invalidateQueries({ queryKey: ['transactions'] })" />
 
   <AccountFormModal   :open="accModal.open" :item="accModal.item" @close="accModal.open = false" @success="qc.invalidateQueries({ queryKey: ['accounts'] })" />
-  <CategoryFormModal  :open="catModal.open" :item="catModal.item" @close="catModal.open = false" @success="qc.invalidateQueries({ queryKey: ['categories'] })" />
+  <CategoryFormModal
+    :open="catModal.open"
+    :item="catModal.item"
+    :categories="categories ?? []"
+    @close="catModal.open = false"
+    @success="qc.invalidateQueries({ queryKey: ['categories'] })"
+  />
   <EnvelopeFormModal  :open="envModal.open" :item="envModal.item" :envelopes="envelopes ?? []"
     @close="envModal.open = false" @success="qc.invalidateQueries({ queryKey: ['envelopes'] })" />
   <RecurrenceFormModal :open="recModal.open" :item="recModal.item" @close="recModal.open = false" @success="qc.invalidateQueries({ queryKey: ['recurrences'] })" />

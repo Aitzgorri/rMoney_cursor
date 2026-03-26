@@ -19,7 +19,6 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
-    UniqueConstraint,
     func,
     text,
 )
@@ -110,7 +109,20 @@ class Payee(TimestampMixin, Base):
 class Category(TimestampMixin, Base):
     __tablename__ = "categories"
     __table_args__ = (
-        UniqueConstraint("name", "type", name="uq_categories_name_type"),
+        Index(
+            "ix_categories_name_type_root",
+            "name",
+            "type",
+            unique=True,
+            sqlite_where=text("parent_id IS NULL"),
+        ),
+        Index(
+            "ix_categories_parent_name",
+            "parent_id",
+            "name",
+            unique=True,
+            sqlite_where=text("parent_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -118,6 +130,15 @@ class Category(TimestampMixin, Base):
     type: Mapped[CategoryType] = mapped_column(
         Enum(CategoryType), nullable=False, default=CategoryType.expense
     )
+    parent_id: Mapped[int | None] = mapped_column(
+        ForeignKey("categories.id", ondelete="RESTRICT"), nullable=True
+    )
+
+    parent: Mapped[Category | None] = relationship(
+        remote_side=[id],
+        back_populates="children",
+    )
+    children: Mapped[list[Category]] = relationship(back_populates="parent")
 
     transactions: Mapped[list[Transaction]] = relationship(back_populates="category")
     plans: Mapped[list[Plan]] = relationship(back_populates="category")
