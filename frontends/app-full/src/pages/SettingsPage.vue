@@ -175,12 +175,12 @@ function rtxGripPointerDown(colId: RecentTxColumnId, e: PointerEvent) {
 }
 
 // ── Tabs ──────────────────────────────────────────────────────────────────────
-type Tab = 'general' | 'data' | 'connection' | 'about'
+type Tab = 'general' | 'widget' | 'data' | 'connection' | 'about'
 const activeTab = ref<Tab>('general')
 
 /** Avoid TypeScript `as` in the template (Tauri WebView / dev compiler can choke on it). */
 function setSettingsTab(id: string) {
-  if (id === 'general' || id === 'data' || id === 'connection' || id === 'about') {
+  if (id === 'general' || id === 'widget' || id === 'data' || id === 'connection' || id === 'about') {
     activeTab.value = id
   }
 }
@@ -249,6 +249,7 @@ function mergeRemoteSettingsIntoForm(v: AppSettingOut): void {
           bands: raw.bands.map(b => ({
             max_percent: b.max_percent,
             color: b.color,
+            _rowId: crypto.randomUUID(),
           })),
         }
       : structuredClone(DEFAULT_ENVELOPE_USAGE_DOT_RULES)
@@ -261,19 +262,47 @@ function mergeRemoteSettingsIntoForm(v: AppSettingOut): void {
     planning_period_start_day: v.planning_period_start_day,
     envelope_usage_dot_rules: rules,
   }
+  sortEnvelopeDotFiniteBandsInPlace()
+  ensureEnvelopeDotBandRowIds()
 }
 
 watch(appSetting, (v) => {
   if (v) mergeRemoteSettingsIntoForm(v)
 }, { immediate: true })
 
+function ensureEnvelopeDotBandRowIds(): void {
+  const bands = generalForm.value.envelope_usage_dot_rules?.bands
+  if (!bands) return
+  for (const b of bands) {
+    if (!b._rowId) b._rowId = crypto.randomUUID()
+  }
+}
+
+/** Finite bands must be strictly ascending by max_percent; catch-all stays last. */
+function sortEnvelopeDotFiniteBandsInPlace(): void {
+  const rules = generalForm.value.envelope_usage_dot_rules
+  const bands = rules?.bands
+  if (!bands || bands.length < 2) return
+  const catchAll = bands[bands.length - 1]!
+  if (catchAll.max_percent !== null) return
+  const finite = bands.slice(0, -1).filter((b): b is { max_percent: number; color: string; _rowId?: string } => b.max_percent !== null)
+  finite.sort((a, b) => a.max_percent - b.max_percent)
+  rules.bands = [...finite, catchAll]
+}
+
 const canAddEnvelopeDotBand = computed(() => {
   const bands = generalForm.value.envelope_usage_dot_rules?.bands
   if (!bands || bands.length < 2) return false
-  const prev = bands[bands.length - 2]!
-  if (prev.max_percent === null) return false
-  const before = bands[bands.length - 3]
-  const lo = before?.max_percent ?? 0
+  const catchAll = bands[bands.length - 1]
+  if (!catchAll || catchAll.max_percent !== null) return false
+  const finite = bands
+    .slice(0, -1)
+    .filter((b): b is { max_percent: number; color: string } => b.max_percent !== null)
+  const sorted = [...finite].sort((a, b) => a.max_percent - b.max_percent)
+  if (sorted.length < 2) return false
+  const prev = sorted[sorted.length - 1]!
+  const before = sorted[sorted.length - 2]!
+  const lo = before.max_percent
   const hi = prev.max_percent
   const mid = (lo + hi) / 2
   return mid > lo && mid < hi
@@ -281,9 +310,12 @@ const canAddEnvelopeDotBand = computed(() => {
 
 function resetEnvelopeDotRules() {
   generalForm.value.envelope_usage_dot_rules = structuredClone(DEFAULT_ENVELOPE_USAGE_DOT_RULES)
+  ensureEnvelopeDotBandRowIds()
+  sortEnvelopeDotFiniteBandsInPlace()
 }
 
 function addEnvelopeDotBand() {
+  sortEnvelopeDotFiniteBandsInPlace()
   const bands = generalForm.value.envelope_usage_dot_rules?.bands
   if (!bands || bands.length < 2) return
   const prevFinite = bands[bands.length - 2]!
@@ -293,7 +325,11 @@ function addEnvelopeDotBand() {
   const hi = prevFinite.max_percent
   const mid = Math.round(((lo + hi) / 2) * 10) / 10
   if (!(mid > lo && mid < hi)) return
-  bands.splice(bands.length - 1, 0, { max_percent: mid, color: 'amber' })
+  bands.splice(bands.length - 1, 0, {
+    max_percent: mid,
+    color: 'amber',
+    _rowId: crypto.randomUUID(),
+  })
 }
 
 function removeEnvelopeDotBand(index: number) {
@@ -301,6 +337,7 @@ function removeEnvelopeDotBand(index: number) {
   if (!bands || bands.length <= 2) return
   if (index < 1 || index >= bands.length - 1) return
   bands.splice(index, 1)
+  sortEnvelopeDotFiniteBandsInPlace()
 }
 
 watch(() => generalForm.value.theme, (t) => applyThemeClass(t))
@@ -315,7 +352,18 @@ onBeforeUnmount(() => {
 })
 
 const { mutate: saveGeneral, isPending: savingGeneral, error: generalError } = useMutation({
-  mutationFn: () => apiPatch<AppSettingOut>('/settings/', generalForm.value),
+  mutationFn: () => {
+    const f = generalForm.value
+    const r = f.envelope_usage_dot_rules
+    const bandsPayload = r.bands.map(({ max_percent, color }) => ({ max_percent, color }))
+    return apiPatch<AppSettingOut>('/settings/', {
+      ...f,
+      envelope_usage_dot_rules: {
+        negative_balance_color: r.negative_balance_color,
+        bands: bandsPayload,
+      },
+    })
+  },
   onSuccess: () => {
     qc.invalidateQueries({ queryKey: ['app-setting'] })
     qc.invalidateQueries({ queryKey: ['dashboard'] })
@@ -545,7 +593,7 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
       </div>
       <nav role="tablist" aria-label="Settings sections" class="flex gap-1 -mb-px">
         <button
-          v-for="[id, label] in [['general','General'],['data','Data'],['connection','Connection'],['about','About']]"
+          v-for="[id, label] in [['general','General'],['widget','Widget'],['data','Data'],['connection','Connection'],['about','About']]"
           :key="id"
           role="tab"
           :aria-selected="activeTab === id"
@@ -608,16 +656,60 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
                 </p>
               </div>
 
-              <div class="space-y-3 pt-2 border-t border-gray-100 dark:border-gray-800">
-                <div>
-                  <p class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">
-                    Dashboard envelope usage dot
-                  </p>
-                  <p class="text-xs text-gray-500 dark:text-gray-400 mt-1 leading-relaxed">
-                    Next to each rolled balance, a dot reflects period spending vs plan. The last row is always the catch-all
-                    (e.g. over 100% or no plan). Thresholds must increase; the server rejects invalid rules.
-                  </p>
+              <div class="space-y-1.5">
+                <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Theme</label>
+                <div class="flex gap-2 p-1 bg-gray-100 dark:bg-gray-800 rounded-xl w-fit">
+                  <button v-for="t in ['light','system','dark']" :key="t" type="button"
+                    @click="generalForm.theme = t" class="px-4 py-1.5 rounded-lg text-sm font-medium capitalize transition-colors"
+                    :class="generalForm.theme === t ? 'bg-white dark:bg-gray-700 text-indigo-600 shadow-sm' : 'text-gray-500'">
+                    {{ t }}
+                  </button>
                 </div>
+              </div>
+              <p v-if="generalErrorMessage" class="text-sm text-red-500">{{ generalErrorMessage }}</p>
+              <button :class="btnPrimary" :disabled="savingGeneral" @click="saveGeneral()">
+                <CheckCircle v-if="generalSaved" class="w-4 h-4" />
+                <Loader v-else-if="savingGeneral" class="w-4 h-4 animate-spin" />
+                {{ generalSaved ? 'Saved!' : savingGeneral ? 'Saving…' : 'Save preferences' }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Re-run wizard -->
+          <div :class="[card, section]">
+            <div class="px-5 py-4">
+              <p class="font-semibold text-sm text-gray-900 dark:text-gray-100">Setup Wizard</p>
+              <p class="text-xs text-gray-400 mt-0.5">Re-run the first-run wizard to change locale, currency, or access mode.</p>
+            </div>
+            <div class="px-5 py-4">
+              <button :class="btnOutline" @click="appStore.wizardCompleted = false; router.push('/wizard')">
+                <Wand2 class="w-4 h-4 text-indigo-500" /> Re-run setup wizard
+              </button>
+            </div>
+          </div>
+        </template>
+
+        <!-- ═══ WIDGET ═══════════════════════════════════════════════════════ -->
+        <template v-if="activeTab === 'widget'">
+          <section aria-labelledby="settings-widgets-dashboard-heading" class="space-y-5">
+            <div>
+              <h2 id="settings-widgets-dashboard-heading" class="text-lg font-semibold text-gray-900 dark:text-gray-100">
+                Dashboard
+              </h2>
+              <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                Widgets and layout for the Dashboard page. Other app pages can appear here when they gain widget options.
+              </p>
+            </div>
+
+            <div :class="[card, section]">
+              <div class="px-5 py-4">
+                <p class="font-semibold text-sm text-gray-900 dark:text-gray-100">Envelope usage dot</p>
+                <p class="text-xs text-gray-400 mt-0.5">
+                  Next to each rolled balance, a dot reflects period spending vs plan. The last row is always the catch-all
+                  (e.g. over 100% or no plan). Thresholds must increase; the server rejects invalid rules.
+                </p>
+              </div>
+              <div class="px-5 py-5 space-y-4">
                 <div class="space-y-1.5">
                   <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">
                     Dot when rolled balance is negative
@@ -640,7 +732,7 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
                 <ul class="space-y-3 list-none p-0 m-0">
                   <li
                     v-for="(band, idx) in generalForm.envelope_usage_dot_rules.bands"
-                    :key="idx"
+                    :key="band._rowId ?? idx"
                     class="flex flex-wrap items-end gap-2"
                   >
                     <template v-if="band.max_percent !== null">
@@ -653,12 +745,18 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
                           min="0.1"
                           :class="inputClass"
                           class="font-mono tabular-nums"
+                          @change="sortEnvelopeDotFiniteBandsInPlace"
                         />
                       </div>
                       <div class="space-y-1 min-w-[8rem]">
                         <label class="text-xs text-gray-500 dark:text-gray-400">Color</label>
                         <div class="flex items-center gap-2">
-                          <select v-model="band.color" :class="inputClass" class="flex-1 min-w-0">
+                          <select
+                            v-model="band.color"
+                            :class="inputClass"
+                            class="flex-1 min-w-0"
+                            @change="sortEnvelopeDotFiniteBandsInPlace"
+                          >
                             <option v-for="c in ENVELOPE_DOT_COLOR_SLUGS" :key="c" :value="c">{{ c }}</option>
                           </select>
                           <span
@@ -719,106 +817,86 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
                 <p v-if="!canAddEnvelopeDotBand && generalForm.envelope_usage_dot_rules.bands.length >= 2" class="text-xs text-gray-400">
                   To add another band, widen the gap between two consecutive “up to %” values (e.g. change 80 and 100 to 80 and 95, then add 97.5).
                 </p>
-              </div>
-
-              <div class="space-y-1.5">
-                <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Theme</label>
-                <div class="flex gap-2 p-1 bg-gray-100 dark:bg-gray-800 rounded-xl w-fit">
-                  <button v-for="t in ['light','system','dark']" :key="t" type="button"
-                    @click="generalForm.theme = t" class="px-4 py-1.5 rounded-lg text-sm font-medium capitalize transition-colors"
-                    :class="generalForm.theme === t ? 'bg-white dark:bg-gray-700 text-indigo-600 shadow-sm' : 'text-gray-500'">
-                    {{ t }}
+                <div class="pt-4 mt-2 border-t border-gray-100 dark:border-gray-800 space-y-2">
+                  <p v-if="generalErrorMessage" class="text-sm text-red-500">{{ generalErrorMessage }}</p>
+                  <button type="button" :class="btnPrimary" :disabled="savingGeneral" @click="saveGeneral()">
+                    <CheckCircle v-if="generalSaved" class="w-4 h-4" />
+                    <Loader v-else-if="savingGeneral" class="w-4 h-4 animate-spin" />
+                    {{ generalSaved ? 'Saved!' : savingGeneral ? 'Saving…' : 'Save envelope dot rules' }}
                   </button>
+                  <p class="text-xs text-gray-500 dark:text-gray-400">
+                    Persists usage dot colors and thresholds to the server. Locale, theme, and other options stay under General.
+                  </p>
                 </div>
               </div>
-              <p v-if="generalErrorMessage" class="text-sm text-red-500">{{ generalErrorMessage }}</p>
-              <button :class="btnPrimary" :disabled="savingGeneral" @click="saveGeneral()">
-                <CheckCircle v-if="generalSaved" class="w-4 h-4" />
-                <Loader v-else-if="savingGeneral" class="w-4 h-4 animate-spin" />
-                {{ generalSaved ? 'Saved!' : savingGeneral ? 'Saving…' : 'Save preferences' }}
-              </button>
             </div>
-          </div>
 
-          <!-- Dashboard: recent transactions table columns -->
-          <div :class="[card, section]">
-            <div class="px-5 py-4">
-              <p class="font-semibold text-sm text-gray-900 dark:text-gray-100">Recent transactions table</p>
-              <p class="text-xs text-gray-400 mt-0.5">
-                Applies to the Dashboard table from tablet width upward (Tailwind <span class="font-mono">md</span> / <span class="font-mono">lg</span> / <span class="font-mono">xl</span>). Each column uses the smallest breakpoint at which it appears. Press the grip and drag: other rows shift into a live preview; the row you are moving shows a dashed outline where it will land. Release to apply. Saved on this device only.
-              </p>
-            </div>
-            <div class="px-5 py-5 space-y-2">
-              <ul
-                ref="rtxColumnListRef"
-                class="flex flex-col gap-2 list-none p-0 m-0"
-                role="list"
-              >
-                <li
-                  v-for="colId in rtxDisplayColumnOrder"
-                  :key="colId"
-                  :data-rtx-col-id="colId"
-                  class="list-none shrink-0 flex items-stretch gap-0 rounded-xl overflow-hidden"
-                  :class="[
-                    rtxOrderSnapshot ? 'transition-none' : 'transition-all duration-200 ease-out',
-                    rtxShowDropChromeOnDraggedRow && colId === rtxDraggedColId
-                      ? 'border-2 border-dashed border-indigo-400/75 bg-indigo-50/55 dark:bg-indigo-950/40 dark:border-indigo-500/60 shadow-md z-1'
-                      : 'border border-gray-200 dark:border-gray-700 bg-gray-50/80 dark:bg-gray-800/50',
-                  ]"
+            <div :class="[card, section]">
+              <div class="px-5 py-4">
+                <p class="font-semibold text-sm text-gray-900 dark:text-gray-100">Recent transactions table</p>
+                <p class="text-xs text-gray-400 mt-0.5">
+                  Applies to the Dashboard table from tablet width upward (Tailwind <span class="font-mono">md</span> / <span class="font-mono">lg</span> / <span class="font-mono">xl</span>). Each column uses the smallest breakpoint at which it appears. Press the grip and drag: other rows shift into a live preview; the row you are moving shows a dashed outline where it will land. Release to apply. Saved on this device only.
+                </p>
+              </div>
+              <div class="px-5 py-5 space-y-2">
+                <ul
+                  ref="rtxColumnListRef"
+                  class="flex flex-col gap-2 list-none p-0 m-0"
+                  role="list"
                 >
-                  <span
-                    class="cursor-grab active:cursor-grabbing touch-none select-none inline-flex items-center justify-center px-2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 shrink-0 border-r border-gray-200 dark:border-gray-700 bg-gray-100/80 dark:bg-gray-800/80"
-                    role="button"
-                    tabindex="0"
-                    aria-label="Drag to reorder column"
-                    @pointerdown.prevent="rtxGripPointerDown(colId, $event)"
+                  <li
+                    v-for="colId in rtxDisplayColumnOrder"
+                    :key="colId"
+                    :data-rtx-col-id="colId"
+                    class="list-none shrink-0 flex items-stretch gap-0 rounded-xl overflow-hidden"
+                    :class="[
+                      rtxOrderSnapshot ? 'transition-none' : 'transition-all duration-200 ease-out',
+                      rtxShowDropChromeOnDraggedRow && colId === rtxDraggedColId
+                        ? 'border-2 border-dashed border-indigo-400/75 bg-indigo-50/55 dark:bg-indigo-950/40 dark:border-indigo-500/60 shadow-md z-1'
+                        : 'border border-gray-200 dark:border-gray-700 bg-gray-50/80 dark:bg-gray-800/50',
+                    ]"
                   >
-                    <GripVertical class="w-4 h-4 pointer-events-none" aria-hidden="true" />
-                  </span>
-                  <div class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-4 flex-1 min-w-0 py-3 pr-3 pl-3 sm:pl-4">
-                    <label
-                      :for="`rtx-col-${colId}`"
-                      class="text-sm text-gray-700 dark:text-gray-200 sm:w-40 shrink-0"
+                    <span
+                      class="cursor-grab active:cursor-grabbing touch-none select-none inline-flex items-center justify-center px-2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 shrink-0 border-r border-gray-200 dark:border-gray-700 bg-gray-100/80 dark:bg-gray-800/80"
+                      role="button"
+                      tabindex="0"
+                      aria-label="Drag to reorder column"
+                      @pointerdown.prevent="rtxGripPointerDown(colId, $event)"
                     >
-                      {{ RECENT_TX_COLUMN_LABELS[colId] }}
-                    </label>
-                    <select
-                      :id="`rtx-col-${colId}`"
-                      :value="dashboardUi.recentTxTableColumns[colId]"
-                      :class="inputClass"
-                      class="sm:flex-1 sm:min-w-0"
-                      :aria-label="`Recent transactions: ${RECENT_TX_COLUMN_LABELS[colId]} column visibility`"
-                      @change="onRecentTxColumnChange(colId, $event)"
-                    >
-                      <option
-                        v-for="opt in RECENT_TX_MIN_WIDTH_OPTIONS"
-                        :key="opt.value"
-                        :value="opt.value"
+                      <GripVertical class="w-4 h-4 pointer-events-none" aria-hidden="true" />
+                    </span>
+                    <div class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-4 flex-1 min-w-0 py-3 pr-3 pl-3 sm:pl-4">
+                      <label
+                        :for="`rtx-col-${colId}`"
+                        class="text-sm text-gray-700 dark:text-gray-200 sm:w-40 shrink-0"
                       >
-                        {{ opt.label }}
-                      </option>
-                    </select>
-                  </div>
-                </li>
-              </ul>
-              <button type="button" :class="btnOutline" class="mt-3" @click="dashboardUi.resetRecentTxTableColumns()">
-                Reset columns to defaults
-              </button>
+                        {{ RECENT_TX_COLUMN_LABELS[colId] }}
+                      </label>
+                      <select
+                        :id="`rtx-col-${colId}`"
+                        :value="dashboardUi.recentTxTableColumns[colId]"
+                        :class="inputClass"
+                        class="sm:flex-1 sm:min-w-0"
+                        :aria-label="`Recent transactions: ${RECENT_TX_COLUMN_LABELS[colId]} column visibility`"
+                        @change="onRecentTxColumnChange(colId, $event)"
+                      >
+                        <option
+                          v-for="opt in RECENT_TX_MIN_WIDTH_OPTIONS"
+                          :key="opt.value"
+                          :value="opt.value"
+                        >
+                          {{ opt.label }}
+                        </option>
+                      </select>
+                    </div>
+                  </li>
+                </ul>
+                <button type="button" :class="btnOutline" class="mt-3" @click="dashboardUi.resetRecentTxTableColumns()">
+                  Reset columns to defaults
+                </button>
+              </div>
             </div>
-          </div>
-
-          <!-- Re-run wizard -->
-          <div :class="[card, section]">
-            <div class="px-5 py-4">
-              <p class="font-semibold text-sm text-gray-900 dark:text-gray-100">Setup Wizard</p>
-              <p class="text-xs text-gray-400 mt-0.5">Re-run the first-run wizard to change locale, currency, or access mode.</p>
-            </div>
-            <div class="px-5 py-4">
-              <button :class="btnOutline" @click="appStore.wizardCompleted = false; router.push('/wizard')">
-                <Wand2 class="w-4 h-4 text-indigo-500" /> Re-run setup wizard
-              </button>
-            </div>
-          </div>
+          </section>
         </template>
 
         <!-- ═══ DATA ══════════════════════════════════════════════════════════ -->

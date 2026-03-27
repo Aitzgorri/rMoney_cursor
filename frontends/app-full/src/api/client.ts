@@ -287,6 +287,8 @@ export interface PlanOut {
 export interface EnvelopeUsageDotBand {
   max_percent: number | null
   color: string
+  /** Client-only stable key for Settings list rows (strip before API). */
+  _rowId?: string
 }
 
 export interface EnvelopeUsageDotRules {
