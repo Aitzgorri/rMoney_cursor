@@ -168,6 +168,39 @@ def test_recent_transactions_default_envelope_when_unspecified(client: TestClien
     assert tx["payee_name"] is None
 
 
+def test_recent_transactions_envelope_transfer_has_null_account_name(client: TestClient):
+    acc = _make_account(client)
+    und = next(
+        e for e in client.get("/envelopes/").json() if e.get("system_role") == "undistributed_income"
+    )
+    food = _make_envelope(client, "FoodPot")
+    client.post(
+        "/transactions/",
+        json={
+            "account_id": acc["id"],
+            "date": str(datetime.date.today()),
+            "amount": "100.00",
+            "currency": "EUR",
+            "type": "income",
+            "envelope_id": und["id"],
+        },
+    )
+    client.post(
+        "/transactions/",
+        json={
+            "date": str(datetime.date.today()),
+            "amount": "25.00",
+            "currency": "EUR",
+            "type": "envelope_transfer",
+            "source_envelope_id": und["id"],
+            "envelope_id": food["id"],
+        },
+    )
+    txs = client.get("/dashboard/").json()["recent_transactions"]
+    env_tx = next(t for t in txs if t["type"] == "envelope_transfer")
+    assert env_tx["account_name"] is None
+
+
 def test_recent_transactions_newest_first(client: TestClient):
     acc = _make_account(client)
     _make_transaction(client, acc["id"], "1.00", "expense", date="2026-01-01")
@@ -186,6 +219,15 @@ def test_envelope_budget_planned_vs_spent(client: TestClient):
     _make_plan(client, env["id"], "200.00")
 
     today = str(datetime.date.today())
+    # Opening balance before current planning period (ledger before period start).
+    _make_transaction(
+        client,
+        acc["id"],
+        "200.00",
+        "income",
+        envelope_id=env["id"],
+        date="2010-01-01",
+    )
     _make_transaction(client, acc["id"], "60.00", "expense", envelope_id=env["id"], date=today)
 
     budgets = client.get("/dashboard/").json()["envelope_budgets"]
@@ -194,6 +236,7 @@ def test_envelope_budget_planned_vs_spent(client: TestClient):
     assert b["envelope_name"] == "Transport"
     assert float(b["planned"]) == 200.0
     assert float(b["spent"]) == 60.0
+    assert float(b["usage_basis"]) == 200.0
     assert b["percent_used"] == 30.0
 
 
@@ -208,7 +251,35 @@ def test_envelope_budget_no_plan_shows_if_spending_exists(client: TestClient):
     assert len(budgets) == 1
     assert float(budgets[0]["spent"]) == 25.0
     assert float(budgets[0]["planned"]) == 0.0
-    assert budgets[0]["percent_used"] == 0.0
+    assert float(budgets[0]["usage_basis"]) == 0.0
+    assert budgets[0]["percent_used"] == 100.0
+
+
+def test_envelope_budget_percent_uses_opening_plus_period_deposits(client: TestClient):
+    acc = _make_account(client)
+    env = _make_envelope(client, "Pot")
+    today = str(datetime.date.today())
+    _make_transaction(
+        client,
+        acc["id"],
+        "50.00",
+        "income",
+        envelope_id=env["id"],
+        date="2010-06-01",
+    )
+    _make_transaction(
+        client,
+        acc["id"],
+        "50.00",
+        "income",
+        envelope_id=env["id"],
+        date=today,
+    )
+    _make_transaction(client, acc["id"], "90.00", "expense", envelope_id=env["id"], date=today)
+
+    b = client.get("/dashboard/").json()["envelope_budgets"][0]
+    assert float(b["usage_basis"]) == 100.0
+    assert b["percent_used"] == 90.0
 
 
 def test_envelope_spending_outside_month_excluded(client: TestClient):

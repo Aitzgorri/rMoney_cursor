@@ -27,6 +27,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database import Base
 from models._base import TimestampMixin
+from schemas.envelope_usage_dot import DEFAULT_ENVELOPE_USAGE_DOT_RULES_JSON
 
 
 # ---------------------------------------------------------------------------
@@ -84,6 +85,12 @@ class Setting(TimestampMixin, Base):
     #: First day of each planning period (1–31; clamped in shorter months). Default 1 = calendar month.
     planning_period_start_day: Mapped[int] = mapped_column(
         Integer, nullable=False, default=1
+    )
+    #: JSON: envelope usage dot rules (bands by max_percent, catch-all last). See schemas.envelope_usage_dot.
+    envelope_usage_dot_rules_json: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default=DEFAULT_ENVELOPE_USAGE_DOT_RULES_JSON,
     )
 
 
@@ -217,8 +224,9 @@ class Transaction(TimestampMixin, Base):
     __tablename__ = "transactions"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    account_id: Mapped[int] = mapped_column(
-        ForeignKey("accounts.id", ondelete="RESTRICT"), nullable=False
+    #: Null for ``envelope_transfer`` (envelope-only move; no bank account).
+    account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="RESTRICT"), nullable=True
     )
     date: Mapped[date] = mapped_column(Date, nullable=False)
     amount: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
@@ -246,7 +254,7 @@ class Transaction(TimestampMixin, Base):
         ForeignKey("recurrences.id", ondelete="SET NULL")
     )
 
-    account: Mapped[Account] = relationship(
+    account: Mapped[Account | None] = relationship(
         back_populates="transactions",
         foreign_keys=[account_id],
     )

@@ -75,6 +75,7 @@ function txAmountPrefix(tx: TransactionOut): string {
 }
 
 function transactionAccountLabel(tx: TransactionOut): string {
+  if (tx.type === 'envelope_transfer') return '—'
   if (tx.type !== 'transfer' || !tx.counterparty_account_id) {
     return accounts.value?.find(a => a.id === tx.account_id)?.name ?? '—'
   }

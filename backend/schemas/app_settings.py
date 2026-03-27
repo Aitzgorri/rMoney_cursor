@@ -2,6 +2,8 @@
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
+from schemas.envelope_usage_dot import EnvelopeUsageDotRules
+
 
 class AppSettingOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -12,6 +14,8 @@ class AppSettingOut(BaseModel):
     theme: str
     #: First day of each planning period (1–31). Default 1 = calendar month.
     planning_period_start_day: int = 1
+    #: Dashboard envelope widget: colored dot by period usage % vs plan (see EnvelopeUsageDotRules).
+    envelope_usage_dot_rules: EnvelopeUsageDotRules
 
 
 class AppSettingUpdate(BaseModel):
@@ -20,6 +24,7 @@ class AppSettingUpdate(BaseModel):
     date_format: str | None = None
     theme: str | None = None
     planning_period_start_day: int | None = None
+    envelope_usage_dot_rules: EnvelopeUsageDotRules | None = None
 
     @field_validator("planning_period_start_day")
     @classmethod

@@ -52,6 +52,19 @@ def test_create_transaction_zero_amount_returns_422(client: TestClient, account_
     assert res.status_code == 422
 
 
+def test_create_expense_without_account_id_returns_422(client: TestClient):
+    res = client.post(
+        "/transactions/",
+        json={
+            "date": "2024-06-15",
+            "amount": "10.00",
+            "currency": "EUR",
+            "type": "expense",
+        },
+    )
+    assert res.status_code == 422
+
+
 def test_list_transactions_filter_by_type(client: TestClient, account_id: int):
     client.post("/transactions/", json=_tx(account_id, type="expense", amount="10"))
     client.post("/transactions/", json=_tx(account_id, type="income", amount="200"))
@@ -181,7 +194,6 @@ def test_create_envelope_transfer_moves_available_balance(client: TestClient, ac
     res = client.post(
         "/transactions/",
         json={
-            "account_id": account_id,
             "date": "2024-06-02",
             "amount": "40.00",
             "currency": "EUR",
@@ -193,6 +205,7 @@ def test_create_envelope_transfer_moves_available_balance(client: TestClient, ac
     assert res.status_code == 201
     body = res.json()
     assert body["type"] == "envelope_transfer"
+    assert body["account_id"] is None
     assert body["source_envelope_id"] == und["id"]
     assert body["envelope_id"] == food["id"]
     assert body["category_id"] is None
@@ -218,7 +231,6 @@ def test_envelope_transfer_allows_negative_source_balance(client: TestClient, ac
     res = client.post(
         "/transactions/",
         json={
-            "account_id": account_id,
             "date": "2024-06-02",
             "amount": "50.00",
             "currency": "EUR",
@@ -251,7 +263,6 @@ def test_list_transactions_filter_envelope_matches_source_or_dest(client: TestCl
     client.post(
         "/transactions/",
         json={
-            "account_id": account_id,
             "date": "2024-06-02",
             "amount": "30.00",
             "currency": "EUR",

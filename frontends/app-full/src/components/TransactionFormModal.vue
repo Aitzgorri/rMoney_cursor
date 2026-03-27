@@ -109,7 +109,7 @@ watch(() => props.open, (v) => {
   if (props.item) {
     const tx = props.item
     form.value = {
-      account_id: tx.account_id,
+      account_id: tx.account_id ?? 0,
       counterparty_account_id: tx.counterparty_account_id ?? null,
       date: tx.date,
       amount: tx.amount,
@@ -215,7 +215,8 @@ async function resolvePayeeId(): Promise<number | null> {
 
 // ── Mutation ──────────────────────────────────────────────────────────────────
 const submitDisabled = computed(() => {
-  if (!form.value.amount || form.value.account_id === 0) return true
+  if (!form.value.amount) return true
+  if (form.value.type !== 'envelope_transfer' && form.value.account_id === 0) return true
   if (form.value.type === 'transfer') {
     return (
       !form.value.counterparty_account_id
@@ -263,7 +264,7 @@ const { mutate, isPending } = useMutation({
     }
     if (form.value.type === 'envelope_transfer') {
       const payload = {
-        account_id: form.value.account_id,
+        account_id: null,
         counterparty_account_id: null,
         date: form.value.date,
         amount,
@@ -383,20 +384,14 @@ onUnmounted(() => document.removeEventListener('keydown', onDocumentKeydown))
             </div>
           </template>
 
-          <!-- Envelope transfer: bookkeeping account + From / To envelopes -->
+          <!-- Envelope transfer: From / To envelopes only (not tied to a bank account) -->
           <template v-else-if="form.type === 'envelope_transfer'">
             <p v-if="envelopesTreeRows.length < 2" class="text-sm text-amber-600 dark:text-amber-400">
               Add at least two envelopes to move funds between them.
             </p>
             <p class="text-xs text-gray-500 dark:text-gray-400">
-              Moves available balance between envelopes. Does not change your bank balance.
+              Moves balance between envelopes only. Does not change any bank account.
             </p>
-            <div class="space-y-1.5">
-              <label for="transaction-modal-envtx-account" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Account <span class="normal-case font-normal">(for the record)</span></label>
-              <select id="transaction-modal-envtx-account" v-model="form.account_id" :class="inputClass">
-                <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
-              </select>
-            </div>
             <div class="grid grid-cols-2 gap-3">
               <div class="space-y-1.5">
                 <label for="transaction-modal-env-from" class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">From envelope</label>

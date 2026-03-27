@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from config import settings as app_settings
 from database import get_db
 from models.finance import Setting
+from schemas.envelope_usage_dot import DEFAULT_ENVELOPE_USAGE_DOT_RULES_JSON
 from schemas.wizard import WizardCompleteIn, WizardStatusOut
 
 log = structlog.get_logger()
@@ -47,6 +48,7 @@ def wizard_complete(
             locale=data.locale,
             date_format=data.date_format,
             theme=data.theme,
+            envelope_usage_dot_rules_json=DEFAULT_ENVELOPE_USAGE_DOT_RULES_JSON,
         )
         db.add(row)
         log.info("wizard_first_run_complete", locale=data.locale, currency=data.base_currency)

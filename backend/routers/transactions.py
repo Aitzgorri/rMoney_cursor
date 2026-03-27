@@ -48,21 +48,19 @@ def _validate_transfer_accounts(
 
 def _http_from_envelope_transfer_validation(exc: ValueError) -> HTTPException:
     msg = str(exc)
-    status = 404 if msg == "Account not found" or msg == "Envelope not found" else 400
+    status = 404 if msg == "Envelope not found" else 400
     return HTTPException(status_code=status, detail=msg)
 
 
 def _validate_envelope_transfer_row(
     db: Session,
     *,
-    account_id: int,
     source_envelope_id: int,
     envelope_id: int,
 ) -> None:
     try:
         validate_envelope_transfer(
             db,
-            account_id=account_id,
             source_envelope_id=source_envelope_id,
             envelope_id=envelope_id,
         )
@@ -105,9 +103,9 @@ def _finalize_transaction_row(db: Session, tx: Transaction) -> None:
                 detail="Envelope transfer requires source_envelope_id and envelope_id",
             )
         _strip_envelope_transfer_aux(tx)
+        tx.account_id = None
         _validate_envelope_transfer_row(
             db,
-            account_id=tx.account_id,
             source_envelope_id=tx.source_envelope_id,
             envelope_id=tx.envelope_id,
         )
@@ -171,20 +169,22 @@ async def list_transactions(
 async def create_transaction(
     data: TransactionCreate, db: Session = Depends(get_db)
 ) -> Transaction:
-    if db.get(Account, data.account_id) is None:
-        raise HTTPException(status_code=404, detail="Account not found")
-
     if data.type == TransactionType.transfer:
+        if data.account_id is None or db.get(Account, data.account_id) is None:
+            raise HTTPException(status_code=404, detail="Account not found")
         _validate_transfer_accounts(
             db, data.account_id, data.counterparty_account_id, data.currency
         )
     elif data.type == TransactionType.envelope_transfer:
+        assert data.source_envelope_id is not None and data.envelope_id is not None
         _validate_envelope_transfer_row(
             db,
-            account_id=data.account_id,
             source_envelope_id=data.source_envelope_id,
             envelope_id=data.envelope_id,
         )
+    else:
+        if data.account_id is None or db.get(Account, data.account_id) is None:
+            raise HTTPException(status_code=404, detail="Account not found")
 
     payload = data.model_dump()
     payload["envelope_id"] = resolve_transaction_envelope_id(
@@ -212,8 +212,10 @@ async def update_transaction(
     tx = _get_or_404(transaction_id, db)
     updates = data.model_dump(exclude_unset=True)
 
-    if "account_id" in updates and db.get(Account, updates["account_id"]) is None:
-        raise HTTPException(status_code=404, detail="Account not found")
+    if "account_id" in updates:
+        aid = updates["account_id"]
+        if aid is not None and db.get(Account, aid) is None:
+            raise HTTPException(status_code=404, detail="Account not found")
 
     if "counterparty_account_id" in updates:
         cp = updates["counterparty_account_id"]

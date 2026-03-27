@@ -35,6 +35,7 @@ from schemas.dashboard import (
 )
 from services.category_hierarchy import category_display_path
 from services.envelope_hierarchy import envelope_display_path
+from services.envelope_period_usage import batch_usage_basis
 from services.planning_period import (
     planning_period_bounds,
     planning_period_start_day_from_settings_row,
@@ -169,7 +170,7 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
             currency=tx.currency,
             type=tx.type.value,
             notes=tx.notes,
-            account_name=tx.account.name,
+            account_name=tx.account.name if tx.account else None,
             counterparty_account_name=tx.counterparty_account.name
             if tx.counterparty_account
             else None,
@@ -226,6 +227,13 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
     }
 
     envelope_ids = sorted(set(planned_by_envelope) | set(spent_by_envelope))
+    basis_pct = batch_usage_basis(
+        db,
+        envelope_ids,
+        period_start,
+        period_end,
+        spent_by_envelope,
+    )
     envelope_budgets: list[EnvelopeBudgetOut] = []
     for env_id in envelope_ids:
         envelope = db.get(Envelope, env_id)
@@ -233,14 +241,15 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
             continue
         planned = planned_by_envelope.get(env_id, Decimal(0))
         spent = spent_by_envelope.get(env_id, Decimal(0))
-        percent = float(spent / planned * 100) if planned > 0 else 0.0
+        basis, percent = basis_pct.get(env_id, (Decimal(0), 0.0))
         envelope_budgets.append(
             EnvelopeBudgetOut(
                 envelope_id=env_id,
                 envelope_name=envelope_display_path(db, envelope),
                 planned=planned,
                 spent=spent,
-                percent_used=round(percent, 1),
+                usage_basis=basis,
+                percent_used=percent,
             )
         )
 
@@ -274,7 +283,7 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
                 last_amount=last_tx.amount if last_tx else None,
                 last_currency=last_tx.currency if last_tx else None,
                 last_notes=last_tx.notes if last_tx else None,
-                account_name=last_tx.account.name if last_tx else None,
+                account_name=last_tx.account.name if last_tx and last_tx.account else None,
             )
         )
 

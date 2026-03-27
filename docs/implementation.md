@@ -321,18 +321,18 @@ This phase is about learning the toolchain, not building features.
 
 1. Implement account balance summary (total per account, total in base currency)
 2. Implement recent transactions list with quick-add button
-3. Implement budget status — current month's actual spending vs plan per envelope (progress bars)
+3. Implement budget status — current month's actual spending vs plan per envelope (dashboard uses **usage dots** vs plan; Finance **vs Actual** retains **progress bars**)
 4. Implement upcoming items — recurring transactions due soon
 5. Verify: dashboard loads and updates correctly with real backend data
 
 **Implemented:**
-- `GET /dashboard/` — single endpoint returning all dashboard data: account balances (income − expense aggregated in SQL), last 10 transactions with joined names, envelope budget status (planned vs spent in the **user planning period** from `settings.planning_period_start_day`), upcoming recurrences (next 14 days)
+- `GET /dashboard/` — single endpoint returning all dashboard data: account balances (income − expense aggregated in SQL), last 10 transactions with joined names, envelope budget rows (planned overlap, period **spent**, **`usage_basis`** = opening at period start + in-period income and envelope transfers in, **`percent_used`** = spent ÷ basis when basis > 0 else 100% if spent > 0), upcoming recurrences (next 14 days); `services/envelope_period_usage.py`
 - `RecentTransactionOut.envelope_name` / `EnvelopeBudgetOut.envelope_name` use the envelope **display path** (e.g. `Home › Utilities`, or built-in **Undistributed income** / **General expenses**) — see Phase 15 / `services/envelope_hierarchy.py` and `services/default_envelopes.py`
-- `schemas/dashboard.py` — `AccountBalanceOut`, `RecentTransactionOut`, `EnvelopeBudgetOut`, `UpcomingRecurrenceOut`, `DashboardOut`
+- `schemas/dashboard.py` — `AccountBalanceOut`, `RecentTransactionOut`, `EnvelopeBudgetOut` (**`usage_basis`**, **`percent_used`**), `UpcomingRecurrenceOut`, `DashboardOut`
 - 18 new backend tests (154 total, all passing)
 - `src/api/client.ts` — typed `apiGet` / `apiPost` helpers + all domain interfaces
 - `TransactionFormModal.vue` on the dashboard — same add/edit transaction flow as Finance (income / expense / transfer, payee, category, envelope, recurrence); invalidates dashboard and transactions queries on success
-- `DashboardPage.vue` — full implementation: account balance cards, budget progress bars (green/amber/red by usage %), upcoming recurrences with days-until colour-coding, recent transactions table (desktop) / card list (mobile), income/expense summary tiles; loading spinner, error state, empty states throughout; **Recent transactions** column visibility per Tailwind breakpoint (`md` / `lg` / `xl` or hidden) and **drag-to-reorder** column order via Settings → General (`stores/dashboardUi.ts`, localStorage); default order: Date, Envelope, Category, Notes / Payee, Account, Amount; visibility defaults: **Category** from desktop (`lg`), **Envelope** from tablet (`md`), other columns from tablet (`md`)
+- `DashboardPage.vue` — **Envelopes** widget (plan through `planning_period_end`, used / rolled balance per row with **usage dot** from `GET /settings/` → `envelope_usage_dot_rules`, optional per-day remaining, tree collapse, footer totals for visible rows, gear modal); upcoming recurrences; recent transactions table (desktop) / card list (mobile); income/expense summary tiles; loading spinner, error state, empty states; **no** account balance cards on the dashboard (accounts still fetched for the transaction modal); **Recent transactions** column visibility per Tailwind breakpoint (`md` / `lg` / `xl` or hidden) and **drag-to-reorder** column order via Settings → General (`stores/dashboardUi.ts`, localStorage); **envelope usage dot** rules editor under Settings → General; `utils/envelopeUsageDot.ts`; envelope widget prefs: `stores/dashboardEnvelopeWidget.ts` + `DashboardEnvelopeSettingsModal.vue`; helpers `inclusiveCalendarDaysThrough`, `envelopeRowHiddenByCollapsedAncestor`, `envelopeBudgetRowHasDescendantInRows` in `utils/envelopes.ts`
 
 ---
 
@@ -386,8 +386,9 @@ This phase is about learning the toolchain, not building features.
 7. Log folder shortcut
 
 **Implemented:**
-- `backend/schemas/app_settings.py` — `AppSettingOut`, `AppSettingUpdate`, `BackendInfoOut` schemas
-- `backend/routers/app_settings.py` — `GET /settings/` (user preferences from DB), `PATCH /settings/` (update currency/locale/date_format/theme), `GET /settings/info` (read-only system info: version, db_path, backup_dir, log_dir, network_mode); `/settings/info` added to JWT middleware exempt list
+- `backend/schemas/app_settings.py` — `AppSettingOut`, `AppSettingUpdate`, `BackendInfoOut` schemas; **`envelope_usage_dot_rules`** on out/update (nested bands + negative-balance color)
+- `backend/schemas/envelope_usage_dot.py` — Pydantic rules, defaults (≤80% **emerald**, (80%, 100%] **orange**, catch-all **red**), `parse_envelope_usage_dot_rules` fallback
+- `backend/routers/app_settings.py` — `GET /settings/` (user preferences from DB), `PATCH /settings/` (update currency/locale/date_format/theme/**planning_period_start_day**/**envelope_usage_dot_rules**), `GET /settings/info` (read-only system info: version, db_path, backup_dir, log_dir, network_mode); `/settings/info` added to JWT middleware exempt list
 - `backend/main.py` — registered `app_settings` router
 - `src/api/client.ts` — added `apiUpload` (multipart file upload), `getBaseUrl` export; added `AppSettingOut`, `BackendInfoOut`, `BackupOut`, `BackupListItem`, `CsvColumnMapping`, `ImportRowError`, `ImportPreviewOut`, `ImportResultOut` interfaces
 - `src/pages/SettingsPage.vue` — full 4-tab rewrite:
@@ -451,7 +452,7 @@ The app uses an in-app notification approach — no code signing, no auto-instal
 
 ## Phase 15 — Enhancements
 
-**Status:** 🔄 In progress — items **1–11** implemented; item **12** (see [`user-stories.md`](user-stories.md)) pending
+**Status:** ✅ Complete — items **1–12** implemented (see [`user-stories.md`](user-stories.md))
 
 **Goal**: Specify needed features in detail
 
@@ -470,7 +471,7 @@ The app uses an in-app notification approach — no code signing, no auto-instal
 7. ✅ Category indentation / subcategories (`parent_id`, partial uniques, `display_path`, deletion cascade + `GET /categories/{id}/deletion-impact`; Alembic `f8a9b0c1d2e3`)
 8. ✅ Income and expense categories in **two columns** on Finance → Categories (`md:grid-cols-2`, stacked on small viewports)
 9. ✅ Default example categories on **empty** DB at startup (`services/default_categories.py`, `main._ensure_default_categories_db` after envelopes)
-10. ✅ Envelope crediting — `TransactionType.envelope_transfer`, `source_envelope_id`, `services/envelope_balance.py`, `EnvelopeOut.available_balance` (may be negative; transfers not blocked by low balance), `GET /transactions/?envelope_id=` matches source or destination; Alembic `g0a1b2c3d4e5` — [`user-stories.md`](user-stories.md) story 10
+10. ✅ Envelope crediting — `TransactionType.envelope_transfer`, `source_envelope_id`, **`account_id` null** on envelope-only rows, `services/envelope_balance.py`, `EnvelopeOut.available_balance` (may be negative; transfers not blocked by low balance), `GET /transactions/?envelope_id=` matches source or destination; Alembic `g0a1b2c3d4e5`, `i0j1k2l3m4n5` — [`user-stories.md`](user-stories.md) story 10
 11. ✅ Planning / reporting time period — `settings.planning_period_start_day`, `services/planning_period.py`, `GET /dashboard/` period bounds + docs; Alembic `h0b1c2d3e4f5` — story 11
 12. ⬜ Dashboard update (envelope widget, settings modal, collapse, totals) — story 12
 

@@ -64,8 +64,8 @@ export const MOCK_DASHBOARD = {
     },
   ],
   envelope_budgets: [
-    { envelope_id: 1, envelope_name: 'Food', planned: '400.00', spent: '120.00', percent_used: 30.0 },
-    { envelope_id: 2, envelope_name: 'Transport', planned: '200.00', spent: '55.00', percent_used: 27.5 },
+    { envelope_id: 1, envelope_name: 'Food', planned: '400.00', spent: '120.00', usage_basis: '400.00', percent_used: 30.0 },
+    { envelope_id: 2, envelope_name: 'Transport', planned: '200.00', spent: '55.00', usage_basis: '200.00', percent_used: 27.5 },
   ],
   upcoming_recurrences: [
     {

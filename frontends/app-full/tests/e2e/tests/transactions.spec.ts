@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { mockApi, MOCK_ACCOUNTS } from '../fixtures/api-mocks'
+import { mockApi, MOCK_ACCOUNTS, MOCK_DASHBOARD } from '../fixtures/api-mocks'
 
 const BASE = 'http://127.0.0.1:8000'
 
@@ -114,9 +114,18 @@ test.describe('Dashboard — add transaction', () => {
     await page.route(`${BASE}/accounts/**`, route =>
       route.fulfill({ json: [] }))
     await page.route(`${BASE}/dashboard/`, route =>
-      route.fulfill({ json: { accounts: [], recent_transactions: [], envelope_budgets: [], upcoming_recurrences: [] } }))
+      route.fulfill({
+        json: {
+          ...MOCK_DASHBOARD,
+          accounts: [],
+          recent_transactions: [],
+          envelope_budgets: [],
+          upcoming_recurrences: [],
+        },
+      }))
 
-    await page.goto('/')
+    await page.reload()
+    await page.waitForLoadState('networkidle')
     await page.getByRole('button', { name: /add transaction/i }).click()
     const dialog = txDialog(page)
     await expect(dialog.getByText(/create an account before adding transactions/i)).toBeVisible()

@@ -8,7 +8,8 @@ from models.finance import TransactionType
 
 
 class TransactionCreate(BaseModel):
-    account_id: int
+    #: Omitted or null for ``envelope_transfer`` only.
+    account_id: int | None = None
     date: dt.date
     amount: Decimal
     currency: str
@@ -67,12 +68,15 @@ class TransactionCreate(BaseModel):
                 )
             return self.model_copy(
                 update={
+                    "account_id": None,
                     "category_id": None,
                     "payee_id": None,
                     "recurrence_id": None,
                     "counterparty_account_id": None,
                 }
             )
+        if self.account_id is None:
+            raise ValueError("account_id is required for this transaction type")
         if self.counterparty_account_id is not None:
             raise ValueError(
                 "counterparty_account_id is only allowed for transfer transactions"

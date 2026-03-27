@@ -14,9 +14,26 @@ from config import APP_VERSION, settings as app_settings
 from database import get_db
 from models.finance import Setting
 from schemas.app_settings import AppSettingOut, AppSettingUpdate, BackendInfoOut
+from schemas.envelope_usage_dot import (
+    DEFAULT_ENVELOPE_USAGE_DOT_RULES,
+    parse_envelope_usage_dot_rules,
+)
 
 log = structlog.get_logger()
 router = APIRouter(prefix="/settings", tags=["settings"])
+
+
+def _setting_row_to_out(row: Setting) -> AppSettingOut:
+    raw = getattr(row, "envelope_usage_dot_rules_json", None)
+    rules = parse_envelope_usage_dot_rules(raw if isinstance(raw, str) else None)
+    return AppSettingOut(
+        base_currency=row.base_currency,
+        locale=row.locale,
+        date_format=row.date_format,
+        theme=row.theme,
+        planning_period_start_day=row.planning_period_start_day,
+        envelope_usage_dot_rules=rules,
+    )
 
 
 @router.get("/", response_model=AppSettingOut)
@@ -31,8 +48,11 @@ def get_settings(db: Session = Depends(get_db)) -> AppSettingOut:
             date_format="YYYY-MM-DD",
             theme="system",
             planning_period_start_day=1,
+            envelope_usage_dot_rules=DEFAULT_ENVELOPE_USAGE_DOT_RULES.model_copy(
+                deep=True
+            ),
         )
-    return AppSettingOut.model_validate(row)
+    return _setting_row_to_out(row)
 
 
 @router.patch("/", response_model=AppSettingOut)
@@ -57,10 +77,12 @@ def update_settings(
         row.theme = data.theme
     if data.planning_period_start_day is not None:
         row.planning_period_start_day = data.planning_period_start_day
+    if data.envelope_usage_dot_rules is not None:
+        row.envelope_usage_dot_rules_json = data.envelope_usage_dot_rules.model_dump_json()
     db.commit()
     db.refresh(row)
     log.info("settings_updated", currency=row.base_currency, locale=row.locale)
-    return AppSettingOut.model_validate(row)
+    return _setting_row_to_out(row)
 
 
 @router.get("/info", response_model=BackendInfoOut)

@@ -128,7 +128,8 @@ export interface RecentTransaction {
   currency: string
   type: 'income' | 'expense' | 'transfer' | 'envelope_transfer'
   notes: string | null
-  account_name: string
+  /** Absent for `envelope_transfer` rows (no bank account). */
+  account_name: string | null
   /** Present when `type` is `transfer` (destination account). */
   counterparty_account_name?: string | null
   category_name: string | null
@@ -143,6 +144,8 @@ export interface EnvelopeBudget {
   envelope_name: string
   planned: string
   spent: string
+  /** Opening at period start + income and envelope transfers in during the period. */
+  usage_basis: string
   percent_used: number
 }
 
@@ -178,7 +181,8 @@ export interface AccountOut {
 }
 
 export interface TransactionCreate {
-  account_id: number
+  /** Omit for `envelope_transfer`. */
+  account_id?: number | null
   date: string
   amount: string
   currency: string
@@ -279,6 +283,17 @@ export interface PlanOut {
   updated_at: string
 }
 
+/** Dashboard envelope usage dot: ordered bands; last band must have max_percent null (catch-all). */
+export interface EnvelopeUsageDotBand {
+  max_percent: number | null
+  color: string
+}
+
+export interface EnvelopeUsageDotRules {
+  negative_balance_color: string
+  bands: EnvelopeUsageDotBand[]
+}
+
 export interface AppSettingOut {
   base_currency: string
   locale: string
@@ -286,6 +301,7 @@ export interface AppSettingOut {
   theme: string
   /** 1–31; first day of each planning period (default 1 = calendar month). */
   planning_period_start_day: number
+  envelope_usage_dot_rules: EnvelopeUsageDotRules
 }
 
 export interface BackendInfoOut {

@@ -43,12 +43,15 @@ log = structlog.get_logger()
 def is_duplicate(tx: TransactionCreate, db) -> bool:
     """Return True if an identical transaction already exists in the database."""
     q = db.query(Transaction).filter(
-        Transaction.account_id == tx.account_id,
         Transaction.date == tx.date,
         Transaction.amount == tx.amount,
         Transaction.type == tx.type,
         Transaction.currency == tx.currency,
     )
+    if tx.account_id is None:
+        q = q.filter(Transaction.account_id.is_(None))
+    else:
+        q = q.filter(Transaction.account_id == tx.account_id)
     if tx.type == TransactionType.transfer:
         q = q.filter(Transaction.counterparty_account_id == tx.counterparty_account_id)
     elif tx.type == TransactionType.envelope_transfer:
@@ -250,7 +253,7 @@ def parse_json(content: bytes, account_id_override: int | None = None) -> list[t
     results: list[tuple[int, TransactionCreate | None, str | None]] = []
     for row_idx, item in enumerate(raw, start=1):
         try:
-            if account_id_override is not None:
+            if account_id_override is not None and item.get("type") != "envelope_transfer":
                 item["account_id"] = account_id_override
             tx = TransactionCreate.model_validate(item)
             results.append((row_idx, tx, None))
@@ -276,9 +279,9 @@ def confirm_import(transactions: list[TransactionCreate], db) -> ImportResultOut
             continue
         row = tx.model_dump()
         if tx.type == TransactionType.envelope_transfer:
+            assert tx.source_envelope_id is not None and tx.envelope_id is not None
             validate_envelope_transfer(
                 db,
-                account_id=tx.account_id,
                 source_envelope_id=tx.source_envelope_id,
                 envelope_id=tx.envelope_id,
             )

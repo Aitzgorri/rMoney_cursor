@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
+import { storeToRefs } from 'pinia'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import {
   LayoutDashboard,
@@ -11,6 +12,9 @@ import {
   ArrowRight,
   Loader2,
   Pencil,
+  Settings,
+  ChevronRight,
+  ChevronDown,
 } from 'lucide-vue-next'
 import { useSettingsStore } from '@/stores/settings'
 import {
@@ -19,9 +23,12 @@ import {
   RECENT_TX_COLUMN_LABELS,
   type RecentTxColumnId,
 } from '@/stores/dashboardUi'
+import { useDashboardEnvelopeWidgetStore } from '@/stores/dashboardEnvelopeWidget'
 import {
   apiGet,
+  type AppSettingOut,
   type DashboardData,
+  type EnvelopeBudget,
   type EnvelopeOut,
   type RecentTransaction,
   type AccountOut,
@@ -30,14 +37,28 @@ import {
   type RecurrenceOut,
   type TransactionOut,
 } from '@/api/client'
-import { orderEnvelopeBudgetRows } from '@/utils/envelopes'
+import {
+  orderAllEnvelopeDashboardRows,
+  inclusiveCalendarDaysThrough,
+  envelopeRowHiddenByCollapsedAncestor,
+  envelopeBudgetRowHasDescendantInRows,
+  descendantEnvelopeIds,
+} from '@/utils/envelopes'
+import {
+  DEFAULT_ENVELOPE_USAGE_DOT_RULES,
+  resolveEnvelopeUsageDot,
+} from '@/utils/envelopeUsageDot'
 import TransactionFormModal from '@/components/TransactionFormModal.vue'
+import DashboardEnvelopeSettingsModal from '@/components/DashboardEnvelopeSettingsModal.vue'
 
 const store = useSettingsStore()
 const dashboardUi = useDashboardUiStore()
+const envWidget = useDashboardEnvelopeWidgetStore()
+const { collapsedParentIds, showDailyRemainderById } = storeToRefs(envWidget)
 const qc = useQueryClient()
 
 const txModal = ref<{ open: boolean; item: TransactionOut | null }>({ open: false, item: null })
+const envelopeSettingsOpen = ref(false)
 
 const btnTxEdit =
   'p-1.5 rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors shrink-0'
@@ -92,6 +113,16 @@ const { data, isLoading, isError, refetch } = useQuery<DashboardData>({
   retry: 1,
 })
 
+const { data: appSetting } = useQuery<AppSettingOut>({
+  queryKey: computed(() => ['app-setting', store.backendUrl]),
+  queryFn: () => apiGet<AppSettingOut>('/settings/'),
+  retry: 1,
+})
+
+const envelopeDotRules = computed(
+  () => appSetting.value?.envelope_usage_dot_rules ?? DEFAULT_ENVELOPE_USAGE_DOT_RULES,
+)
+
 const { data: envelopeList } = useQuery<EnvelopeOut[]>({
   queryKey: ['envelopes'],
   queryFn: () => apiGet('/envelopes/'),
@@ -118,8 +149,169 @@ const { data: recurrences } = useQuery<RecurrenceOut[]>({
 })
 
 const dashboardEnvelopeBudgetRows = computed(() =>
-  data.value ? orderEnvelopeBudgetRows(data.value.envelope_budgets, envelopeList.value ?? []) : [],
+  data.value ? orderAllEnvelopeDashboardRows(data.value.envelope_budgets, envelopeList.value ?? []) : [],
 )
+
+const budgetRowEnvelopeIds = computed(
+  () => new Set(dashboardEnvelopeBudgetRows.value.map(r => r.budget.envelope_id)),
+)
+
+const visibleEnvelopeBudgetRows = computed(() => {
+  const envs = envelopeList.value ?? []
+  const collapsed = new Set(collapsedParentIds.value)
+  return dashboardEnvelopeBudgetRows.value.filter(
+    r => !envelopeRowHiddenByCollapsedAncestor(r.budget.envelope_id, collapsed, envs),
+  )
+})
+
+/** Own planned/spent/usage_basis per envelope (API / zeros) before summing into parents. */
+const envelopeOwnPlannedSpent = computed(() => {
+  const m = new Map<number, { planned: number; spent: number; usage_basis: number }>()
+  for (const r of dashboardEnvelopeBudgetRows.value) {
+    m.set(r.budget.envelope_id, {
+      planned: Number(r.budget.planned),
+      spent: Number(r.budget.spent),
+      usage_basis: Number(r.budget.usage_basis),
+    })
+  }
+  return m
+})
+
+/**
+ * Period-only roll-up: own + descendants’ spent / usage basis (opening + period deposits)
+ * for `percent_used`; planned summed for display only.
+ */
+const rolledBudgetByEnvelopeId = computed(() => {
+  const envs = envelopeList.value ?? []
+  const own = envelopeOwnPlannedSpent.value
+  const out = new Map<
+    number,
+    { spent: number; planned: number; usage_basis: number; percent_used: number }
+  >()
+  for (const r of dashboardEnvelopeBudgetRows.value) {
+    const id = r.budget.envelope_id
+    let spent = own.get(id)?.spent ?? 0
+    let planned = own.get(id)?.planned ?? 0
+    let basis = own.get(id)?.usage_basis ?? 0
+    for (const d of descendantEnvelopeIds(envs, id)) {
+      spent += own.get(d)?.spent ?? 0
+      planned += own.get(d)?.planned ?? 0
+      basis += own.get(d)?.usage_basis ?? 0
+    }
+    const pct = basis > 0 ? (spent / basis) * 100 : spent > 0 ? 100 : 0
+    out.set(id, {
+      spent,
+      planned,
+      usage_basis: basis,
+      percent_used: Math.round(pct * 10) / 10,
+    })
+  }
+  return out
+})
+
+/** Own `available_balance` per envelope (not period-based). */
+const envelopeOwnBalanceById = computed(() => {
+  const m = new Map<number, number>()
+  for (const e of envelopeList.value ?? []) {
+    m.set(e.id, Number(e.available_balance ?? 0))
+  }
+  return m
+})
+
+/** Rolled balance: own + all descendants’ balances (full subtree). */
+const rolledBalanceByEnvelopeId = computed(() => {
+  const envs = envelopeList.value ?? []
+  const own = envelopeOwnBalanceById.value
+  const out = new Map<number, number>()
+  for (const r of dashboardEnvelopeBudgetRows.value) {
+    const id = r.budget.envelope_id
+    let bal = own.get(id) ?? 0
+    for (const d of descendantEnvelopeIds(envs, id)) {
+      bal += own.get(d) ?? 0
+    }
+    out.set(id, bal)
+  }
+  return out
+})
+
+function rollupBudget(envelopeId: number, base: EnvelopeBudget): EnvelopeBudget {
+  const r = rolledBudgetByEnvelopeId.value.get(envelopeId)
+  if (!r) return base
+  return {
+    ...base,
+    spent: r.spent.toFixed(2),
+    planned: r.planned.toFixed(2),
+    usage_basis: r.usage_basis.toFixed(2),
+    percent_used: r.percent_used,
+  }
+}
+
+/** Visible rows: period rolled into `budget`; `rolledBalance` is current envelope balance (subtree). */
+const visibleEnvelopeDisplayRows = computed(() => {
+  const rules = envelopeDotRules.value
+  return visibleEnvelopeBudgetRows.value.map(row => {
+    const id = row.budget.envelope_id
+    const budget = rollupBudget(id, row.budget)
+    const rolledBalance = rolledBalanceByEnvelopeId.value.get(id) ?? 0
+    return {
+      ...row,
+      rolledBalance,
+      budget,
+      usageDot: resolveEnvelopeUsageDot(rolledBalance, budget, rules),
+    }
+  })
+})
+
+const envelopeDaysLeftInPeriod = computed(() => {
+  if (!data.value) return 1
+  return inclusiveCalendarDaysThrough(data.value.as_of, data.value.planning_period_end)
+})
+
+/**
+ * Period “used” and current balance: topmost visible nodes only (no double-count;
+ * parent row already includes subtree roll-ups).
+ */
+const envelopeWidgetTotals = computed(() => {
+  const envs = envelopeList.value ?? []
+  const byId = new Map(envs.map(e => [e.id, e]))
+  const visibleIds = new Set(visibleEnvelopeBudgetRows.value.map(r => r.budget.envelope_id))
+  const rolled = rolledBudgetByEnvelopeId.value
+  const rolledBal = rolledBalanceByEnvelopeId.value
+  let used = 0
+  let balance = 0
+  for (const id of visibleIds) {
+    const parentId = byId.get(id)?.parent_id ?? null
+    if (parentId != null && visibleIds.has(parentId)) continue
+    const rb = rolled.get(id)
+    if (rb) used += rb.spent
+    balance += rolledBal.get(id) ?? 0
+  }
+  return { used, balance }
+})
+
+function envelopeRowCanCollapse(envelopeId: number): boolean {
+  return envelopeBudgetRowHasDescendantInRows(
+    envelopeId,
+    budgetRowEnvelopeIds.value,
+    envelopeList.value ?? [],
+  )
+}
+
+/** Per-day line uses current balance, not period plan remainder; period length only divides that balance. */
+function envelopePerDayFromBalance(envelopeId: number, balance: number): number | null {
+  if (!data.value || !showDailyRemainderById.value[envelopeId]) return null
+  if (balance < 0) return 0
+  return balance / envelopeDaysLeftInPeriod.value
+}
+
+function formatPlanThroughDate(endIso: string): string {
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: 'short',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(new Date(endIso + 'T12:00:00'))
+}
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function fmt(amount: string | number, currency = 'EUR'): string {
@@ -155,10 +347,12 @@ function recentTxEnvelopeLabel(tx: RecentTransaction): string {
 }
 
 function recentTxAccountLabel(tx: RecentTransaction): string {
+  if (tx.type === 'envelope_transfer') return '—'
   if (tx.type === 'transfer' && tx.counterparty_account_name) {
-    return `${tx.account_name} → ${tx.counterparty_account_name}`
+    const from = tx.account_name ?? '—'
+    return `${from} → ${tx.counterparty_account_name}`
   }
-  return tx.account_name
+  return tx.account_name ?? '—'
 }
 
 function fmtDate(iso: string): string {
@@ -181,23 +375,6 @@ function planningPeriodRangeLabel(startIso: string, endIso: string): string {
   return `${a} – ${b}`
 }
 
-const progressColor = (pct: number) => {
-  if (pct >= 100) return 'bg-red-500'
-  if (pct >= 80)  return 'bg-amber-500'
-  return 'bg-emerald-500'
-}
-
-const progressBg = (pct: number) => {
-  if (pct >= 100) return 'bg-red-100 dark:bg-red-900/20'
-  if (pct >= 80)  return 'bg-amber-100 dark:bg-amber-900/20'
-  return 'bg-emerald-100 dark:bg-emerald-900/20'
-}
-
-/** Coerce API values so `.toFixed` / width math never throws if JSON types drift. */
-function budgetPct(used: unknown): number {
-  const n = Number(used)
-  return Number.isFinite(n) ? n : 0
-}
 </script>
 
 <template>
@@ -248,91 +425,133 @@ function budgetPct(used: unknown): number {
 
     <template v-else-if="data">
 
-      <!-- ── Account cards ─────────────────────────────────────────────────── -->
-      <section class="space-y-2">
-        <h2 class="text-xs font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500">Accounts</h2>
-
-        <!-- No accounts empty state -->
-        <div
-          v-if="data.accounts.length === 0"
-          class="rounded-2xl bg-white dark:bg-gray-900 border border-dashed border-gray-200 dark:border-gray-700
-                 px-6 py-8 text-center space-y-2"
-        >
-          <p class="text-sm text-gray-500 dark:text-gray-400">No accounts yet.</p>
-          <p class="text-xs text-gray-400 dark:text-gray-500">
-            Add your first account from the Finance section.
-          </p>
-        </div>
-
-        <div v-else class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
-          <div
-            v-for="acc in data.accounts"
-            :key="acc.id"
-            class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800
-                   shadow-sm px-5 py-4 space-y-2"
-          >
-            <div class="flex items-center justify-between gap-2">
-              <p class="text-sm font-semibold text-gray-700 dark:text-gray-300 truncate">{{ acc.name }}</p>
-              <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800
-                           text-gray-500 dark:text-gray-400 shrink-0">
-                {{ acc.account_type }}
-              </span>
-            </div>
-            <p
-              class="text-2xl font-black tabular-nums"
-              :class="Number(acc.balance) >= 0
-                ? 'text-gray-900 dark:text-gray-100'
-                : 'text-red-600 dark:text-red-400'"
-            >
-              {{ fmt(acc.balance, acc.currency) }}
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <!-- ── Middle row: Budget + Upcoming ────────────────────────────────── -->
+      <!-- ── Middle row: Envelopes + Upcoming ───────────────────────────────── -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
 
-        <!-- Budget overview -->
+        <!-- Envelopes (plan through period end) -->
         <section
           class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden"
         >
-          <div class="px-5 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center gap-2">
-            <PiggyBank class="w-4 h-4 text-indigo-500 shrink-0" />
-            <p class="font-semibold text-sm">Budget — {{ planningPeriodRangeLabel(data.planning_period_start, data.planning_period_end) }}</p>
-          </div>
-
-          <div v-if="data.envelope_budgets.length === 0" class="px-5 py-8 text-center">
-            <p class="text-sm text-gray-400 dark:text-gray-500">No budget plans for this month.</p>
-          </div>
-
-          <ul v-else class="divide-y divide-gray-50 dark:divide-gray-800">
-            <li
-              v-for="row in dashboardEnvelopeBudgetRows"
-              :key="row.budget.envelope_id"
-              class="px-5 py-3 space-y-1.5"
+          <div
+            class="px-5 py-4 border-b border-gray-100 dark:border-gray-800 flex items-start justify-between gap-3"
+          >
+            <div class="flex items-start gap-2 min-w-0">
+              <PiggyBank class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+              <div class="min-w-0">
+                <h2 class="font-semibold text-sm text-gray-900 dark:text-gray-100">Envelopes</h2>
+                <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                  Plan through {{ formatPlanThroughDate(data.planning_period_end) }}
+                  · {{ envelopeDaysLeftInPeriod }} day{{ envelopeDaysLeftInPeriod === 1 ? '' : 's' }} left (incl. today)
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="p-2 rounded-xl text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-600
+                     dark:hover:text-gray-300 transition-colors shrink-0"
+              aria-label="Envelope widget settings"
+              @click="envelopeSettingsOpen = true"
             >
-              <div class="flex items-center justify-between text-sm gap-2 min-w-0">
+              <Settings class="w-4 h-4" />
+            </button>
+          </div>
+
+          <div v-if="dashboardEnvelopeBudgetRows.length === 0" class="px-5 py-8 text-center">
+            <p class="text-sm text-gray-400 dark:text-gray-500">No envelopes yet.</p>
+          </div>
+
+          <template v-else>
+            <ul class="divide-y divide-gray-50 dark:divide-gray-800">
+              <li
+                v-for="row in visibleEnvelopeDisplayRows"
+                :key="row.budget.envelope_id"
+                class="px-5 py-1.5 space-y-0.5"
+              >
+                <div class="flex items-center gap-0.5 min-w-0">
+                  <button
+                    v-if="envelopeRowCanCollapse(row.budget.envelope_id)"
+                    type="button"
+                    class="w-6 h-6 shrink-0 flex items-center justify-center rounded-md text-gray-400
+                           hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-600 dark:hover:text-gray-300
+                           transition-colors"
+                    :aria-expanded="!envWidget.isCollapsedParent(row.budget.envelope_id)"
+                    :aria-label="envWidget.isCollapsedParent(row.budget.envelope_id) ? 'Expand sub-envelopes' : 'Collapse sub-envelopes'"
+                    @click.stop="envWidget.toggleCollapsed(row.budget.envelope_id)"
+                  >
+                    <ChevronDown
+                      v-if="!envWidget.isCollapsedParent(row.budget.envelope_id)"
+                      class="w-3.5 h-3.5"
+                    />
+                    <ChevronRight v-else class="w-3.5 h-3.5" />
+                  </button>
+                  <span v-else class="w-6 shrink-0" aria-hidden="true" />
+                  <div class="flex-1 min-w-0 space-y-0.5">
+                    <div class="flex items-center justify-between gap-2 text-sm min-w-0 leading-tight">
+                      <span
+                        class="font-medium text-gray-700 dark:text-gray-300 truncate min-w-0"
+                        :style="{ paddingLeft: `${row.depth * 14}px` }"
+                      >
+                        {{ row.label }}
+                      </span>
+                      <div
+                        class="text-right shrink-0 text-sm tabular-nums flex items-baseline justify-end gap-1 flex-wrap"
+                      >
+                        <span class="text-gray-600 dark:text-gray-300">{{ fmt(row.budget.spent) }}</span>
+                        <span class="text-gray-400 dark:text-gray-500 font-normal">/</span>
+                        <span class="inline-flex items-center gap-1.5">
+                          <span
+                            :class="[
+                              'font-semibold',
+                              row.rolledBalance < 0
+                                ? 'text-red-600 dark:text-red-400'
+                                : 'text-gray-900 dark:text-gray-100',
+                            ]"
+                          >
+                            {{ fmt(row.rolledBalance) }}
+                          </span>
+                          <span
+                            class="inline-block w-2 h-2 shrink-0 rounded-full"
+                            :class="row.usageDot.dotClass"
+                            :title="row.usageDot.title"
+                            role="img"
+                            :aria-label="row.usageDot.title"
+                          />
+                        </span>
+                      </div>
+                    </div>
+                    <p
+                      v-if="envelopePerDayFromBalance(row.budget.envelope_id, row.rolledBalance) != null"
+                      class="text-[10px] leading-tight text-gray-500 dark:text-gray-400 tabular-nums"
+                    >
+                      ≈ {{ fmt(envelopePerDayFromBalance(row.budget.envelope_id, row.rolledBalance)!) }} / day for the rest of the period
+                    </p>
+                  </div>
+                </div>
+              </li>
+            </ul>
+            <div
+              class="px-5 py-2 border-t border-gray-100 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-800/40
+                     flex items-center justify-between gap-3 text-sm"
+            >
+              <span class="font-semibold text-gray-700 dark:text-gray-300">Total (visible)</span>
+              <div
+                class="text-right text-sm tabular-nums shrink-0 flex items-baseline justify-end gap-1 flex-wrap"
+              >
+                <span class="text-gray-600 dark:text-gray-300">{{ fmt(envelopeWidgetTotals.used) }}</span>
+                <span class="text-gray-400 dark:text-gray-500 font-normal">/</span>
                 <span
-                  class="font-medium text-gray-700 dark:text-gray-300 truncate min-w-0"
-                  :style="{ paddingLeft: `${row.depth * 14}px` }"
-                >{{ row.label }}</span>
-                <span class="text-xs tabular-nums text-gray-500 dark:text-gray-400 shrink-0">
-                  {{ fmt(row.budget.spent) }} / {{ fmt(row.budget.planned) }}
+                  :class="[
+                    'font-semibold',
+                    envelopeWidgetTotals.balance < 0
+                      ? 'text-red-600 dark:text-red-400'
+                      : 'text-gray-900 dark:text-gray-100',
+                  ]"
+                >
+                  {{ fmt(envelopeWidgetTotals.balance) }}
                 </span>
               </div>
-              <div :class="['h-2 rounded-full overflow-hidden', progressBg(budgetPct(row.budget.percent_used))]">
-                <div
-                  :class="['h-full rounded-full transition-all', progressColor(budgetPct(row.budget.percent_used))]"
-                  :style="{ width: `${Math.min(budgetPct(row.budget.percent_used), 100)}%` }"
-                />
-              </div>
-              <p class="text-[11px] text-right"
-                 :class="budgetPct(row.budget.percent_used) >= 100 ? 'text-red-500' : budgetPct(row.budget.percent_used) >= 80 ? 'text-amber-500' : 'text-gray-400 dark:text-gray-500'">
-                {{ budgetPct(row.budget.percent_used).toFixed(0) }}% used
-              </p>
-            </li>
-          </ul>
+            </div>
+          </template>
         </section>
 
         <!-- Upcoming recurrences -->
@@ -554,6 +773,12 @@ function budgetPct(used: unknown): number {
       </button>
     </div>
   </div>
+
+  <DashboardEnvelopeSettingsModal
+    :open="envelopeSettingsOpen"
+    :envelopes="envelopeList ?? []"
+    @close="envelopeSettingsOpen = false"
+  />
 
   <TransactionFormModal
     :open="txModal.open"

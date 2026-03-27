@@ -34,6 +34,7 @@ from sqlalchemy import create_engine, delete, text
 from sqlalchemy.orm import Session
 
 from database import Base
+from schemas.envelope_usage_dot import DEFAULT_ENVELOPE_USAGE_DOT_RULES_JSON
 from models.finance import (
     Account,
     Category,
@@ -102,6 +103,7 @@ def seed(session: Session, n_transactions: int) -> None:
     session.add(Setting(
         locale="en-GB", base_currency="EUR",
         date_format="YYYY-MM-DD", theme="system",
+        envelope_usage_dot_rules_json=DEFAULT_ENVELOPE_USAGE_DOT_RULES_JSON,
     ))
     session.flush()
 

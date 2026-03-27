@@ -21,7 +21,8 @@ class RecentTransactionOut(BaseModel):
     currency: str
     type: str
     notes: str | None
-    account_name: str
+    #: Null when ``type`` is ``envelope_transfer`` (no bank account on the row).
+    account_name: str | None
     #: Set when ``type`` is ``transfer`` (destination account name).
     counterparty_account_name: str | None = None
     category_name: str | None
@@ -36,6 +37,8 @@ class EnvelopeBudgetOut(BaseModel):
     envelope_name: str
     planned: Decimal
     spent: Decimal
+    #: Opening balance at period start + income and envelope transfers in during the period.
+    usage_basis: Decimal
     percent_used: float
 
 

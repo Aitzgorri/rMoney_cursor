@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import {
   Settings, CheckCircle, RotateCcw, Wand2, Download, Upload,
   HardDrive, Copy, AlertCircle, ArrowLeft,
-  FileText, Loader, GripVertical,
+  FileText, Loader, GripVertical, Plus, Minus,
 } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
 import { useSettingsStore } from '@/stores/settings'
@@ -25,6 +25,11 @@ import {
   type ImportResultOut, type CsvColumnMapping, type TransactionCreate,
 } from '@/api/client'
 import { applyThemeClass } from '@/composables/useThemeClass'
+import {
+  DEFAULT_ENVELOPE_USAGE_DOT_RULES,
+  ENVELOPE_DOT_COLOR_SLUGS,
+  envelopeUsageDotTailwind,
+} from '@/utils/envelopeUsageDot'
 
 const router   = useRouter()
 const store    = useSettingsStore()
@@ -196,10 +201,49 @@ const generalForm = ref<AppSettingOut>({
   date_format: 'YYYY-MM-DD',
   theme: 'system',
   planning_period_start_day: 1,
+  envelope_usage_dot_rules: structuredClone(DEFAULT_ENVELOPE_USAGE_DOT_RULES),
 })
 const generalSaved = ref(false)
 
-watch(appSetting, (v) => { if (v) generalForm.value = { ...v } }, { immediate: true })
+watch(appSetting, (v) => {
+  if (v) generalForm.value = structuredClone(v)
+}, { immediate: true })
+
+const canAddEnvelopeDotBand = computed(() => {
+  const bands = generalForm.value.envelope_usage_dot_rules.bands
+  if (bands.length < 2) return false
+  const prev = bands[bands.length - 2]!
+  if (prev.max_percent === null) return false
+  const before = bands[bands.length - 3]
+  const lo = before?.max_percent ?? 0
+  const hi = prev.max_percent
+  const mid = (lo + hi) / 2
+  return mid > lo && mid < hi
+})
+
+function resetEnvelopeDotRules() {
+  generalForm.value.envelope_usage_dot_rules = structuredClone(DEFAULT_ENVELOPE_USAGE_DOT_RULES)
+}
+
+function addEnvelopeDotBand() {
+  const bands = generalForm.value.envelope_usage_dot_rules.bands
+  if (bands.length < 2) return
+  const prevFinite = bands[bands.length - 2]!
+  if (prevFinite.max_percent === null) return
+  const before = bands[bands.length - 3]
+  const lo = before?.max_percent ?? 0
+  const hi = prevFinite.max_percent
+  const mid = Math.round(((lo + hi) / 2) * 10) / 10
+  if (!(mid > lo && mid < hi)) return
+  bands.splice(bands.length - 1, 0, { max_percent: mid, color: 'amber' })
+}
+
+function removeEnvelopeDotBand(index: number) {
+  const bands = generalForm.value.envelope_usage_dot_rules.bands
+  if (bands.length <= 2) return
+  if (index < 1 || index >= bands.length - 1) return
+  bands.splice(index, 1)
+}
 
 watch(() => generalForm.value.theme, (t) => applyThemeClass(t))
 
@@ -490,6 +534,120 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
                   <span class="font-mono">1</span> = calendar month.
                 </p>
               </div>
+
+              <div class="space-y-3 pt-2 border-t border-gray-100 dark:border-gray-800">
+                <div>
+                  <p class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">
+                    Dashboard envelope usage dot
+                  </p>
+                  <p class="text-xs text-gray-500 dark:text-gray-400 mt-1 leading-relaxed">
+                    Next to each rolled balance, a dot reflects period spending vs plan. The last row is always the catch-all
+                    (e.g. over 100% or no plan). Thresholds must increase; the server rejects invalid rules.
+                  </p>
+                </div>
+                <div class="space-y-1.5">
+                  <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">
+                    Dot when rolled balance is negative
+                  </label>
+                  <div class="flex items-center gap-2">
+                    <select
+                      v-model="generalForm.envelope_usage_dot_rules.negative_balance_color"
+                      :class="inputClass"
+                      class="max-w-xs"
+                    >
+                      <option v-for="c in ENVELOPE_DOT_COLOR_SLUGS" :key="c" :value="c">{{ c }}</option>
+                    </select>
+                    <span
+                      class="inline-block w-2.5 h-2.5 shrink-0 rounded-full"
+                      :class="envelopeUsageDotTailwind(generalForm.envelope_usage_dot_rules.negative_balance_color)"
+                      aria-hidden="true"
+                    />
+                  </div>
+                </div>
+                <ul class="space-y-3 list-none p-0 m-0">
+                  <li
+                    v-for="(band, idx) in generalForm.envelope_usage_dot_rules.bands"
+                    :key="idx"
+                    class="flex flex-wrap items-end gap-2"
+                  >
+                    <template v-if="band.max_percent !== null">
+                      <div class="space-y-1 min-w-[8rem] flex-1">
+                        <label class="text-xs text-gray-500 dark:text-gray-400">Up to % (inclusive)</label>
+                        <input
+                          v-model.number="band.max_percent"
+                          type="number"
+                          step="0.1"
+                          min="0.1"
+                          :class="inputClass"
+                          class="font-mono tabular-nums"
+                        />
+                      </div>
+                      <div class="space-y-1 min-w-[8rem]">
+                        <label class="text-xs text-gray-500 dark:text-gray-400">Color</label>
+                        <div class="flex items-center gap-2">
+                          <select v-model="band.color" :class="inputClass" class="flex-1 min-w-0">
+                            <option v-for="c in ENVELOPE_DOT_COLOR_SLUGS" :key="c" :value="c">{{ c }}</option>
+                          </select>
+                          <span
+                            class="inline-block w-2.5 h-2.5 shrink-0 rounded-full"
+                            :class="envelopeUsageDotTailwind(band.color)"
+                            aria-hidden="true"
+                          />
+                        </div>
+                      </div>
+                      <button
+                        v-if="idx > 0 && idx < generalForm.envelope_usage_dot_rules.bands.length - 1"
+                        type="button"
+                        :class="btnOutline"
+                        class="shrink-0 mb-0.5"
+                        title="Remove this threshold"
+                        @click="removeEnvelopeDotBand(idx)"
+                      >
+                        <Minus class="w-4 h-4" />
+                      </button>
+                    </template>
+                    <template v-else>
+                      <div class="space-y-1 flex-1 min-w-[10rem]">
+                        <label class="text-xs text-gray-500 dark:text-gray-400">Above last threshold (catch-all)</label>
+                        <p class="text-sm text-gray-600 dark:text-gray-300 py-2">All remaining usage %</p>
+                      </div>
+                      <div class="space-y-1 min-w-[8rem]">
+                        <label class="text-xs text-gray-500 dark:text-gray-400">Color</label>
+                        <div class="flex items-center gap-2">
+                          <select v-model="band.color" :class="inputClass" class="flex-1 min-w-0">
+                            <option v-for="c in ENVELOPE_DOT_COLOR_SLUGS" :key="c" :value="c">{{ c }}</option>
+                          </select>
+                          <span
+                            class="inline-block w-2.5 h-2.5 shrink-0 rounded-full"
+                            :class="envelopeUsageDotTailwind(band.color)"
+                            aria-hidden="true"
+                          />
+                        </div>
+                      </div>
+                    </template>
+                  </li>
+                </ul>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    :class="btnOutline"
+                    :disabled="!canAddEnvelopeDotBand"
+                    title="Inserts a threshold between the last two upper bounds (needs a gap)"
+                    @click="addEnvelopeDotBand()"
+                  >
+                    <Plus class="w-4 h-4" />
+                    Add threshold
+                  </button>
+                  <button type="button" :class="btnOutline" @click="resetEnvelopeDotRules()">
+                    <RotateCcw class="w-4 h-4" />
+                    Reset dot rules to defaults
+                  </button>
+                </div>
+                <p v-if="!canAddEnvelopeDotBand && generalForm.envelope_usage_dot_rules.bands.length >= 2" class="text-xs text-gray-400">
+                  To add another band, widen the gap between two consecutive “up to %” values (e.g. change 80 and 100 to 80 and 95, then add 97.5).
+                </p>
+              </div>
+
               <div class="space-y-1.5">
                 <label class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Theme</label>
                 <div class="flex gap-2 p-1 bg-gray-100 dark:bg-gray-800 rounded-xl w-fit">

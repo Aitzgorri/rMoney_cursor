@@ -23,7 +23,7 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 | 9 | [Add default categories](#phase-15-9-add-default-categories) | ✅ Implemented | `feature/phase-15-envelope-ui` | `a95813d` | 2026-03-26 |
 | 10 | [Envelope crediting](#phase-15-10-envelope-crediting) | ✅ Implemented | `feature/phase-15-envelope-ui` | — | — |
 | 11 | [Planning time period](#phase-15-11-planning-time-period) | ✅ Implemented | `feature/phase-15-envelope-ui` | — | — |
-| 12 | [Dashboard page update](#phase-15-12-dashboard-page-update) | ⬜ Not implemented | — | — | — |
+| 12 | [Dashboard page update](#phase-15-12-dashboard-page-update) | ✅ Implemented | `feature/phase-15-envelope-ui` | — | — |
 
 ---
 
@@ -261,13 +261,13 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 
 **Implementation details**
 
-- **`TransactionType.envelope_transfer`** with **`source_envelope_id`** (from) and **`envelope_id`** (to); **`account_id`** still required for a consistent row; **bank balance** on the dashboard is unchanged (same aggregation as before — only income/expense/transfer affect account totals).
-- **`services/envelope_balance.py`:** per-envelope **available** = income to envelope + `envelope_transfer` in − expense from envelope − `envelope_transfer` out (may be negative); **`validate_envelope_transfer`** only checks account/envelopes exist and source ≠ destination on POST/PATCH and JSON import confirm.
+- **`TransactionType.envelope_transfer`** with **`source_envelope_id`** (from) and **`envelope_id`** (to); **`account_id`** is **NULL** on the row (envelope moves are not tied to a bank account). **Bank balances** are unchanged (only income/expense/transfer affect account totals).
+- **`services/envelope_balance.py`:** per-envelope **available** = income to envelope + `envelope_transfer` in − expense from envelope − `envelope_transfer` out (may be negative); **`validate_envelope_transfer`** checks envelopes exist and source ≠ destination on POST/PATCH and JSON import confirm.
 - **`GET /envelopes/`** (and single-envelope GET/POST/PATCH responses): **`available_balance`** on each **`EnvelopeOut`**.
 - **`GET /transactions/?envelope_id=`** matches rows where the envelope is **destination or source** of an envelope transfer.
-- **`RecentTransactionOut.source_envelope_name`** for dashboard recent list; envelope column shows **source → destination** for envelope transfers.
-- **Frontend:** `TransactionFormModal` fourth type **Envelope**; expense form shows **Available** under the envelope picker (from `available_balance`); Finance list + filter **Envelope**; dashboard recent styling (⇄, amber).
-- **Alembic:** `g0a1b2c3d4e5_transaction_source_envelope.py` — column **`source_envelope_id`** + FK on **`transactions`**.
+- **`RecentTransactionOut.source_envelope_name`** for dashboard recent list; **`account_name`** null for envelope transfers; envelope column shows **source → destination** for envelope transfers.
+- **Frontend:** `TransactionFormModal` **Envelope** type has no account field; expense form shows **Available** under the envelope picker (from `available_balance`); Finance list + filter **Envelope**; dashboard recent styling (⇄, amber).
+- **Alembic:** `g0a1b2c3d4e5_transaction_source_envelope.py` (**`source_envelope_id`**); `i0j1k2l3m4n5_envelope_transfer_null_account.py` (**`account_id`** nullable for envelope transfers).
 - **Import/export:** CSV/JSON include **`source_envelope_id`**; duplicate detection for envelope transfers uses source + destination envelopes.
 
 ---
@@ -307,15 +307,21 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
    2.3. Enable collapsing and expanding the envelopes.
    2.4. At the bottom include also sum of used (withdrawn) money since start of planning time period and remaining money.
 
-**Status:** ⬜ Not implemented
+**Status:** ✅ Implemented
 
-**Branch:** —
+**Branch:** `feature/phase-15-envelope-ui`
 **Commit:** —
 **Committed:** —
 
 **Implementation details**
 
-- *None yet — tracked in [`implementation.md`](implementation.md) Phase 15 checklist when scheduled.*
+- **Removed** account balance cards from the dashboard home view (accounts remain loaded for the transaction modal only).
+- **Envelopes** card replaces the old “Budget” block: shows **plan through** `planning_period_end`, the inclusive planning range, and **days left** in the period (including today) for per-day remaining math.
+- Each row: **Used** (`spent` in period), **rolled balance** (bold) with a **colored usage dot** from **`percent_used`** = period spent ÷ (**opening balance at period start** + **in-period deposits**: income to envelope + envelope transfers in); defaults: ≤80% **emerald**, (80%, 100%] **orange**, over that basis / spend with zero basis **red**, negative rolled balance **red**; configurable under Settings → General; optional **≈ amount / day** when enabled in settings.
+- **Gear** opens **`DashboardEnvelopeSettingsModal`**: list of all envelopes (tree order + indent); per envelope, checkbox to show **remaining ÷ days left**; persisted in **`localStorage`** (`rmoney_dash_env_daily_v1`) via **`stores/dashboardEnvelopeWidget.ts`**.
+- **Collapse / expand** parent rows (chevron when a descendant also has a budget row in the widget); collapsed ids in **`localStorage`** (`rmoney_dash_env_collapsed_v1`); visibility uses **`envelopeRowHiddenByCollapsedAncestor`** in **`utils/envelopes.ts`**.
+- **Footer** **Total (visible)**: sum of **Used** and **Left** over visible rows only (respects collapse).
+- **`GET/PATCH /settings/`:** **`envelope_usage_dot_rules`** (nested bands + `negative_balance_color`); Settings → General editor; DB column **`settings.envelope_usage_dot_rules_json`**; Alembic `j2k3l4m5n6o7_settings_envelope_usage_dot_rules.py`.
 
 ---
 

@@ -15,7 +15,7 @@ from decimal import Decimal
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from models.finance import Account, Envelope, Transaction, TransactionType
+from models.finance import Envelope, Transaction, TransactionType
 
 
 def _apply_exclude(q, exclude_transaction_id: int | None):
@@ -103,19 +103,17 @@ def envelope_available_balances(
 def validate_envelope_transfer(
     session: Session,
     *,
-    account_id: int,
     source_envelope_id: int,
     envelope_id: int,
 ) -> None:
     """
-    Ensure account and envelopes exist and source ≠ destination.
+    Ensure envelopes exist and source ≠ destination.
 
     Envelope **available** balances may go negative; this does not check funds.
+    Envelope moves are not tied to a bank account.
 
     Raises ``ValueError`` with a user-facing message (map to HTTP 400 / 404 in routers).
     """
-    if session.get(Account, account_id) is None:
-        raise ValueError("Account not found")
     src_env = session.get(Envelope, source_envelope_id)
     dst_env = session.get(Envelope, envelope_id)
     if src_env is None or dst_env is None:

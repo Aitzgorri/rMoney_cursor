@@ -15,9 +15,11 @@ test.describe('Dashboard', () => {
     await expect(page.getByRole('link', { name: /settings/i })).toBeVisible()
   })
 
-  test('displays account balance cards', async ({ page }) => {
-    for (const account of MOCK_DASHBOARD.accounts) {
-      await expect(page.getByText(account.name).first()).toBeVisible()
+  test('displays envelopes widget with plan through date', async ({ page }) => {
+    await expect(page.getByRole('heading', { name: /^Envelopes$/i })).toBeVisible()
+    await expect(page.getByText(/plan through/i).first()).toBeVisible()
+    for (const env of MOCK_DASHBOARD.envelope_budgets) {
+      await expect(page.getByText(env.envelope_name).first()).toBeVisible()
     }
   })
 
@@ -27,7 +29,7 @@ test.describe('Dashboard', () => {
     }
   })
 
-  test('displays envelope budget progress bars', async ({ page }) => {
+  test('displays envelope rows in envelopes widget', async ({ page }) => {
     for (const env of MOCK_DASHBOARD.envelope_budgets) {
       await expect(page.getByText(env.envelope_name).first()).toBeVisible()
     }
