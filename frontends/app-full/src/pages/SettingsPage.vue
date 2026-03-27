@@ -736,7 +736,7 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
                     class="flex flex-wrap items-end gap-2"
                   >
                     <template v-if="band.max_percent !== null">
-                      <div class="space-y-1 min-w-[8rem] flex-1">
+                      <div class="space-y-1 min-w-32 flex-1">
                         <label class="text-xs text-gray-500 dark:text-gray-400">Up to % (inclusive)</label>
                         <input
                           v-model.number="band.max_percent"
@@ -748,7 +748,7 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
                           @change="sortEnvelopeDotFiniteBandsInPlace"
                         />
                       </div>
-                      <div class="space-y-1 min-w-[8rem]">
+                      <div class="space-y-1 min-w-32">
                         <label class="text-xs text-gray-500 dark:text-gray-400">Color</label>
                         <div class="flex items-center gap-2">
                           <select
@@ -778,11 +778,11 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
                       </button>
                     </template>
                     <template v-else>
-                      <div class="space-y-1 flex-1 min-w-[10rem]">
+                      <div class="space-y-1 flex-1 min-w-40">
                         <label class="text-xs text-gray-500 dark:text-gray-400">Above last threshold (catch-all)</label>
                         <p class="text-sm text-gray-600 dark:text-gray-300 py-2">All remaining usage %</p>
                       </div>
-                      <div class="space-y-1 min-w-[8rem]">
+                      <div class="space-y-1 min-w-32">
                         <label class="text-xs text-gray-500 dark:text-gray-400">Color</label>
                         <div class="flex items-center gap-2">
                           <select v-model="band.color" :class="inputClass" class="flex-1 min-w-0">
