@@ -77,7 +77,7 @@ function isActive(name: string) {
 </script>
 
 <template>
-  <div class="flex h-screen overflow-hidden bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100">
+  <div class="flex h-full min-h-0 overflow-hidden bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100">
 
     <!-- Skip-to-main-content link (visible only on keyboard focus) -->
     <a
@@ -200,13 +200,16 @@ function isActive(name: string) {
         <span class="text-lg font-bold text-indigo-600 dark:text-indigo-400">rMoney</span>
       </header>
 
-      <!-- Page content: explicit bg + min-h-0 avoids an empty/black main area in Tauri flex layout -->
+      <!--
+        Nested flex + scroll: `main` gets a definite height from flex-1; inner scrolls.
+        Pages using `h-full` (Settings, Finance, Budget) need a parent with non-auto height.
+      -->
       <main
         id="main-content"
-        class="flex-1 min-h-0 overflow-y-auto bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100 outline-none"
+        class="flex flex-1 flex-col min-h-0 min-w-0 overflow-hidden bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100 outline-none"
         tabindex="-1"
       >
-        <div class="h-full min-h-0 w-full">
+        <div class="flex-1 min-h-0 w-full overflow-y-auto">
           <RouterView />
         </div>
       </main>

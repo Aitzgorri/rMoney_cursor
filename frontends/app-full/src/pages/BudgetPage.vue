@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
+import { storeToRefs } from 'pinia'
+import { useSettingsStore } from '@/stores/settings'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { PiggyBank, Plus, Pencil, Trash2, BarChart3 } from 'lucide-vue-next'
 import { apiGet, apiDelete, type PlanOut, type EnvelopeOut, type CategoryOut, type DashboardData } from '@/api/client'
@@ -11,11 +13,15 @@ type Tab = 'plans' | 'report'
 const activeTab = ref<Tab>('plans')
 
 const qc = useQueryClient()
+const { backendUrl } = storeToRefs(useSettingsStore())
 
 const { data: envelopes  } = useQuery<EnvelopeOut[]>({ queryKey: ['envelopes'],   queryFn: () => apiGet('/envelopes/') })
 const { data: categories } = useQuery<CategoryOut[]>({ queryKey: ['categories'],  queryFn: () => apiGet('/categories/') })
 const { data: plans      } = useQuery<PlanOut[]>({ queryKey: ['plans'],           queryFn: () => apiGet('/plans/') })
-const { data: dashboard  } = useQuery<DashboardData>({ queryKey: ['dashboard'],   queryFn: () => apiGet('/dashboard/') })
+const { data: dashboard  } = useQuery<DashboardData>({
+  queryKey: computed(() => ['dashboard', backendUrl.value]),
+  queryFn: () => apiGet('/dashboard/'),
+})
 
 // Plans grouped by envelope, in tree order with depth for indentation
 const plansByEnvelope = computed(() => {
@@ -48,7 +54,7 @@ const plansByEnvelope = computed(() => {
 
 const envelopeBudgetRows = computed(() =>
   dashboard.value
-    ? orderEnvelopeBudgetRows(dashboard.value.envelope_budgets, envelopes.value ?? [])
+    ? orderEnvelopeBudgetRows(dashboard.value.envelope_budgets ?? [], envelopes.value ?? [])
     : [],
 )
 

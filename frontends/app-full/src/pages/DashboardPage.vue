@@ -106,7 +106,7 @@ function rtxTdBaseClass(id: RecentTxColumnId): string {
 }
 
 // ── Dashboard data ────────────────────────────────────────────────────────────
-const { data, isLoading, isError, refetch } = useQuery<DashboardData>({
+const { data, isError, refetch } = useQuery<DashboardData>({
   queryKey: computed(() => ['dashboard', store.backendUrl]),
   queryFn: () => apiGet<DashboardData>('/dashboard/'),
   refetchInterval: 30_000,
@@ -149,7 +149,9 @@ const { data: recurrences } = useQuery<RecurrenceOut[]>({
 })
 
 const dashboardEnvelopeBudgetRows = computed(() =>
-  data.value ? orderAllEnvelopeDashboardRows(data.value.envelope_budgets, envelopeList.value ?? []) : [],
+  data.value
+    ? orderAllEnvelopeDashboardRows(data.value.envelope_budgets ?? [], envelopeList.value ?? [])
+    : [],
 )
 
 const budgetRowEnvelopeIds = computed(
@@ -403,27 +405,12 @@ function planningPeriodRangeLabel(startIso: string, endIso: string): string {
       </button>
     </div>
 
-    <!-- ── Loading ──────────────────────────────────────────────────────────── -->
-    <div v-if="isLoading" class="flex items-center justify-center py-20">
-      <Loader2 class="w-8 h-8 text-indigo-500 animate-spin" />
-    </div>
-
-    <!-- ── Error ────────────────────────────────────────────────────────────── -->
-    <div
-      v-else-if="isError"
-      class="rounded-2xl bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-800
-             px-6 py-8 text-center space-y-3"
-    >
-      <p class="text-sm font-medium text-red-700 dark:text-red-400">Could not load dashboard data.</p>
-      <button
-        @click="refetch()"
-        class="text-xs text-red-600 dark:text-red-400 underline underline-offset-2"
-      >
-        Try again
-      </button>
-    </div>
-
-    <template v-else-if="data">
+    <!--
+      Prefer cached `data` when present (e.g. background refetch after invalidate).
+      TanStack Query v5: `isLoading` is not true for every fetch; ordering `data` first
+      avoids an empty main area when revisiting the route after Settings, etc.
+    -->
+    <template v-if="data">
 
       <!-- ── Middle row: Envelopes + Upcoming ───────────────────────────────── -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -758,19 +745,25 @@ function planningPeriodRangeLabel(startIso: string, endIso: string): string {
 
     </template>
 
-    <!-- ── Fallback (avoids a blank main if query ends without data/error/loading) ── -->
+    <!-- ── Error (no cached data) ───────────────────────────────────────────── -->
     <div
-      v-else
-      class="rounded-2xl border border-dashed border-gray-200 dark:border-gray-700 bg-white/50 dark:bg-gray-900/50 px-6 py-16 text-center space-y-3"
+      v-else-if="isError"
+      class="rounded-2xl bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-800
+             px-6 py-8 text-center space-y-3"
     >
-      <p class="text-sm text-gray-600 dark:text-gray-400">Dashboard could not be displayed.</p>
+      <p class="text-sm font-medium text-red-700 dark:text-red-400">Could not load dashboard data.</p>
       <button
         type="button"
-        class="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
         @click="refetch()"
+        class="text-xs text-red-600 dark:text-red-400 underline underline-offset-2"
       >
         Try again
       </button>
+    </div>
+
+    <!-- ── Loading ───────────────────────────────────────────────────────────── -->
+    <div v-else class="flex items-center justify-center py-20">
+      <Loader2 class="w-8 h-8 text-indigo-500 animate-spin" />
     </div>
   </div>
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, watch } from 'vue'
+import { storeToRefs } from 'pinia'
 import { RouterView, useRouter, useRoute } from 'vue-router'
 import { useQuery } from '@tanstack/vue-query'
 import { useSettingsStore } from '@/stores/settings'
@@ -10,10 +11,11 @@ import { useThemeClass } from '@/composables/useThemeClass'
 const router       = useRouter()
 const route        = useRoute()
 const settingsStore = useSettingsStore()
+const { backendUrl } = storeToRefs(settingsStore)
 const appStore     = useAppStore()
 
 const { data: appSetting } = useQuery({
-  queryKey: ['app-setting'],
+  queryKey: computed(() => ['app-setting', backendUrl.value]),
   queryFn: () => apiGet<AppSettingOut>('/settings/'),
   retry: 1,
 })
@@ -38,5 +40,7 @@ watch(
 </script>
 
 <template>
-  <RouterView />
+  <div class="h-full min-h-0">
+    <RouterView />
+  </div>
 </template>

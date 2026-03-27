@@ -7,6 +7,7 @@ import {
   FileText, Loader, GripVertical, Plus, Minus,
 } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
+import { storeToRefs } from 'pinia'
 import { useSettingsStore } from '@/stores/settings'
 import { useAppStore } from '@/stores/app'
 import {
@@ -33,6 +34,7 @@ import {
 
 const router   = useRouter()
 const store    = useSettingsStore()
+const { backendUrl } = storeToRefs(store)
 const appStore = useAppStore()
 const dashboardUi = useDashboardUiStore()
 const qc       = useQueryClient()
@@ -176,15 +178,44 @@ function rtxGripPointerDown(colId: RecentTxColumnId, e: PointerEvent) {
 type Tab = 'general' | 'data' | 'connection' | 'about'
 const activeTab = ref<Tab>('general')
 
+/** Avoid TypeScript `as` in the template (Tauri WebView / dev compiler can choke on it). */
+function setSettingsTab(id: string) {
+  if (id === 'general' || id === 'data' || id === 'connection' || id === 'about') {
+    activeTab.value = id
+  }
+}
+
 // ── Queries ───────────────────────────────────────────────────────────────────
 const { data: appSetting } = useQuery<AppSettingOut>({
-  queryKey: ['app-setting'],
+  queryKey: computed(() => ['app-setting', backendUrl.value]),
   queryFn: () => apiGet('/settings/'),
 })
 const { data: backendInfo } = useQuery<BackendInfoOut>({
   queryKey: ['backend-info'],
   queryFn: () => apiGet('/settings/info'),
 })
+
+type BackendPathKey = 'db_path' | 'backup_dir' | 'log_dir'
+
+const BACKEND_PATH_ENTRIES: { label: string; key: BackendPathKey }[] = [
+  { label: 'Database', key: 'db_path' },
+  { label: 'Backups', key: 'backup_dir' },
+  { label: 'Logs', key: 'log_dir' },
+]
+
+function backendPathDisplay(key: BackendPathKey): string {
+  const b = backendInfo.value
+  if (!b) return '—'
+  const s = b[key]
+  return typeof s === 'string' && s.length > 0 ? s : '—'
+}
+
+function backendPathCopyValue(key: BackendPathKey): string {
+  const b = backendInfo.value
+  if (!b) return ''
+  const s = b[key]
+  return typeof s === 'string' ? s : ''
+}
 const { data: backups, refetch: refetchBackups } = useQuery<BackupListItem[]>({
   queryKey: ['backups'],
   queryFn: () => apiGet('/backup/'),
@@ -205,13 +236,40 @@ const generalForm = ref<AppSettingOut>({
 })
 const generalSaved = ref(false)
 
+/** Field-wise copy so missing / malformed `envelope_usage_dot_rules` never breaks the template. */
+function mergeRemoteSettingsIntoForm(v: AppSettingOut): void {
+  const raw = v.envelope_usage_dot_rules
+  const rules =
+    raw != null &&
+    Array.isArray(raw.bands) &&
+    raw.bands.length > 0 &&
+    typeof raw.negative_balance_color === 'string'
+      ? {
+          negative_balance_color: raw.negative_balance_color,
+          bands: raw.bands.map(b => ({
+            max_percent: b.max_percent,
+            color: b.color,
+          })),
+        }
+      : structuredClone(DEFAULT_ENVELOPE_USAGE_DOT_RULES)
+
+  generalForm.value = {
+    base_currency: v.base_currency,
+    locale: v.locale,
+    date_format: v.date_format,
+    theme: v.theme,
+    planning_period_start_day: v.planning_period_start_day,
+    envelope_usage_dot_rules: rules,
+  }
+}
+
 watch(appSetting, (v) => {
-  if (v) generalForm.value = structuredClone(v)
+  if (v) mergeRemoteSettingsIntoForm(v)
 }, { immediate: true })
 
 const canAddEnvelopeDotBand = computed(() => {
-  const bands = generalForm.value.envelope_usage_dot_rules.bands
-  if (bands.length < 2) return false
+  const bands = generalForm.value.envelope_usage_dot_rules?.bands
+  if (!bands || bands.length < 2) return false
   const prev = bands[bands.length - 2]!
   if (prev.max_percent === null) return false
   const before = bands[bands.length - 3]
@@ -226,8 +284,8 @@ function resetEnvelopeDotRules() {
 }
 
 function addEnvelopeDotBand() {
-  const bands = generalForm.value.envelope_usage_dot_rules.bands
-  if (bands.length < 2) return
+  const bands = generalForm.value.envelope_usage_dot_rules?.bands
+  if (!bands || bands.length < 2) return
   const prevFinite = bands[bands.length - 2]!
   if (prevFinite.max_percent === null) return
   const before = bands[bands.length - 3]
@@ -239,8 +297,8 @@ function addEnvelopeDotBand() {
 }
 
 function removeEnvelopeDotBand(index: number) {
-  const bands = generalForm.value.envelope_usage_dot_rules.bands
-  if (bands.length <= 2) return
+  const bands = generalForm.value.envelope_usage_dot_rules?.bands
+  if (!bands || bands.length <= 2) return
   if (index < 1 || index >= bands.length - 1) return
   bands.splice(index, 1)
 }
@@ -266,6 +324,11 @@ const { mutate: saveGeneral, isPending: savingGeneral, error: generalError } = u
   },
 })
 
+const generalErrorMessage = computed(() => {
+  const e = generalError.value
+  return e instanceof Error ? e.message : ''
+})
+
 const LOCALES = [
   { value: 'en-GB', label: 'English (UK)' },
   { value: 'en-US', label: 'English (US)' },
@@ -285,6 +348,11 @@ const DATE_FORMATS = ['YYYY-MM-DD', 'DD/MM/YYYY', 'MM/DD/YYYY', 'DD.MM.YYYY', 'D
 const { mutate: runBackup, isPending: backingUp, error: backupError, data: lastBackupResult } = useMutation({
   mutationFn: () => apiPost<BackupOut>('/backup/', {}),
   onSuccess: () => refetchBackups(),
+})
+
+const backupErrorMessage = computed(() => {
+  const e = backupError.value
+  return e instanceof Error ? e.message : ''
 })
 
 function fmtBytes(b: number): string {
@@ -331,6 +399,11 @@ const genericCurrency = ref('EUR')
 
 const preview  = ref<ImportPreviewOut | null>(null)
 const importResult = ref<ImportResultOut | null>(null)
+
+const importPreviewSampleRows = computed((): TransactionCreate[] => {
+  const v = preview.value?.valid
+  return Array.isArray(v) ? v.slice(0, 10) : []
+})
 
 function detectFormat(file: File): ImportFormat | null {
   const ext = file.name.split('.').pop()?.toLowerCase()
@@ -476,7 +549,7 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
           :key="id"
           role="tab"
           :aria-selected="activeTab === id"
-          @click="activeTab = id as Tab"
+          @click="setSettingsTab(id)"
           class="px-4 py-2.5 text-sm font-medium border-b-2 transition-colors"
           :class="activeTab === id
             ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400 dark:border-indigo-400'
@@ -658,7 +731,7 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
                   </button>
                 </div>
               </div>
-              <p v-if="generalError" class="text-sm text-red-500">{{ (generalError as Error).message }}</p>
+              <p v-if="generalErrorMessage" class="text-sm text-red-500">{{ generalErrorMessage }}</p>
               <button :class="btnPrimary" :disabled="savingGeneral" @click="saveGeneral()">
                 <CheckCircle v-if="generalSaved" class="w-4 h-4" />
                 <Loader v-else-if="savingGeneral" class="w-4 h-4 animate-spin" />
@@ -766,7 +839,7 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
               <p v-if="lastBackupResult" class="text-xs text-emerald-600 dark:text-emerald-400">
                 ✓ Backup saved: {{ lastBackupResult.backup }} ({{ fmtBytes(lastBackupResult.size_bytes) }})
               </p>
-              <p v-if="backupError" class="text-xs text-red-500">{{ (backupError as Error).message }}</p>
+              <p v-if="backupErrorMessage" class="text-xs text-red-500">{{ backupErrorMessage }}</p>
             </div>
             <div v-if="backups && backups.length > 0" class="px-5 py-3">
               <p class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">Recent backups</p>
@@ -958,7 +1031,7 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-gray-50 dark:divide-gray-800">
-                    <tr v-for="(tx, i) in (preview.valid as TransactionCreate[]).slice(0, 10)" :key="i" class="text-gray-600 dark:text-gray-400">
+                    <tr v-for="(tx, i) in importPreviewSampleRows" :key="i" class="text-gray-600 dark:text-gray-400">
                       <td class="px-3 py-1.5 tabular-nums">{{ tx.date }}</td>
                       <td class="px-3 py-1.5">
                         <span
@@ -1057,16 +1130,18 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
               <p class="text-xs text-gray-400 mt-0.5">Paths used by the backend. Click the copy icon to copy to clipboard.</p>
             </div>
             <div class="px-5 py-4 space-y-3">
-              <div v-for="[label, key] in [['Database', 'db_path'], ['Backups', 'backup_dir'], ['Logs', 'log_dir']]"
-                :key="label" class="space-y-1">
-                <p class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">{{ label }}</p>
+              <div v-for="row in BACKEND_PATH_ENTRIES" :key="row.key" class="space-y-1">
+                <p class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">{{ row.label }}</p>
                 <div class="flex items-center gap-2">
                   <code class="flex-1 text-xs font-mono text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-gray-800 border border-gray-100 dark:border-gray-800 rounded-lg px-3 py-2 truncate">
-                    {{ backendInfo ? backendInfo[key as keyof BackendInfoOut] : '—' }}
+                    {{ backendPathDisplay(row.key) }}
                   </code>
-                  <button @click="copyText(String(backendInfo?.[key as keyof BackendInfoOut] ?? ''), key)"
-                    class="shrink-0 p-2 rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
-                    <CheckCircle v-if="copied === key" class="w-4 h-4 text-emerald-500" />
+                  <button
+                    type="button"
+                    @click="copyText(backendPathCopyValue(row.key), row.key)"
+                    class="shrink-0 p-2 rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                  >
+                    <CheckCircle v-if="copied === row.key" class="w-4 h-4 text-emerald-500" />
                     <Copy v-else class="w-4 h-4" />
                   </button>
                 </div>
