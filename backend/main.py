@@ -22,7 +22,9 @@ from routers import (
     auth,
     backup,
     categories,
+    category_budget,
     dashboard,
+    envelope_budget,
     envelopes,
     export_,
     import_,
@@ -253,6 +255,8 @@ app.include_router(envelopes.router)
 app.include_router(recurrences.router)
 app.include_router(transactions.router)
 app.include_router(plans.router)
+app.include_router(category_budget.router)
+app.include_router(envelope_budget.router)
 app.include_router(export_.router)
 app.include_router(import_.router)
 app.include_router(import_profiles.router)

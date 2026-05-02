@@ -40,7 +40,12 @@ watch(
 </script>
 
 <template>
-  <div class="h-full min-h-0">
+  <!--
+    Plain RouterView: avoid root `<component :is="Component">` without a key — that pattern can
+    leave stale component instances after repeated navigations (blank shell). Top-level routes
+    (`AppLayout`, `WizardPage`) set `flex-1 min-h-0` on their own roots.
+  -->
+  <div class="flex min-h-0 min-w-0 flex-1 flex-col">
     <RouterView />
   </div>
 </template>

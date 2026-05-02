@@ -12,10 +12,10 @@
   If set, use git@github.com:Owner/Repo.git instead of HTTPS.
 
 .EXAMPLE
-  .\scripts\push-to-github.ps1 -Owner myuser -Repo rmoney
+  .\scripts\push-to-github.ps1 -Owner Aitzgorri -Repo rMoney_cursor
 
 .EXAMPLE
-  .\scripts\push-to-github.ps1 -Owner myuser -Repo rmoney -UseSsh
+  .\scripts\push-to-github.ps1 -Owner Aitzgorri -Repo rMoney_cursor -UseSsh
 #>
 param(
   [Parameter(Mandatory = $true)]

@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   Wallet,
   PiggyBank,
+  Tags,
   Settings,
   WifiOff,
   Download,
@@ -67,7 +68,8 @@ async function openReleaseUrl(): Promise<void> {
 const navItems = [
   { to: '/',         name: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/finance',  name: 'finance',   label: 'Finance',   icon: Wallet },
-  { to: '/budget',   name: 'budget',    label: 'Budget',    icon: PiggyBank },
+  { to: '/budget',           name: 'budget',           label: 'Budget',         icon: PiggyBank },
+  { to: '/category-budget', name: 'category-budget', label: 'Cat. budget',    icon: Tags },
   { to: '/settings', name: 'settings',  label: 'Settings',  icon: Settings },
 ]
 
@@ -77,7 +79,9 @@ function isActive(name: string) {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 overflow-hidden bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100">
+  <div
+    class="flex h-full min-h-0 min-w-0 flex-1 flex-row overflow-hidden bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100"
+  >
 
     <!-- Skip-to-main-content link (visible only on keyboard focus) -->
     <a
@@ -202,15 +206,25 @@ function isActive(name: string) {
 
       <!--
         Nested flex + scroll: `main` gets a definite height from flex-1; inner scrolls.
-        Pages using `h-full` (Settings, Finance, Budget) need a parent with non-auto height.
+        Route views use flex-1 min-h-0 (from App.vue) so nested page scroll regions get a real height.
       -->
       <main
         id="main-content"
         class="flex flex-1 flex-col min-h-0 min-w-0 overflow-hidden bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100 outline-none"
         tabindex="-1"
       >
-        <div class="flex-1 min-h-0 w-full overflow-y-auto">
-          <RouterView />
+        <!-- `flex flex-col` + child `min-h-0` lets route views with `h-full`/`flex-1` get a real height (WebView / nested flex). -->
+        <div
+          class="flex min-h-0 w-full flex-1 flex-col items-stretch justify-start overflow-y-auto overscroll-y-contain"
+        >
+          <!-- :key forces a full teardown/remount per child route so queries/watchers do not stack or go stale. -->
+          <RouterView v-slot="{ Component }">
+            <component
+              :is="Component"
+              :key="route.fullPath"
+              class="flex min-h-0 min-w-0 w-full flex-1 flex-col"
+            />
+          </RouterView>
         </div>
       </main>
 

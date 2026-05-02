@@ -2,6 +2,8 @@
 
 A local-first personal finance tracking app.
 
+**Source:** [github.com/Aitzgorri/rMoney_cursor](https://github.com/Aitzgorri/rMoney_cursor)
+
 The backend runs as a standalone Python executable — no server, no subscription, no cloud required.
 The frontend is a native desktop app built with Vue 3 and Tauri v2.
 

@@ -288,6 +288,8 @@ This phase is about learning the toolchain, not building features.
 6. Implement "Backend offline" banner — shown when the health check fails
 7. Verify: `npm run tauri dev` opens a native window; health check status is displayed
 
+**Layout shell (maintained with routing fixes):** `style.css` — `#app` uses `display: flex; flex-direction: column; min-height: 0` with full viewport height. `App.vue` uses a plain **`<RouterView />`** inside a flex column (no root `v-slot` / `<component :is>` — that avoided stale instances after many navigations). **`AppLayout`** root includes **`flex-1 min-w-0 flex-row`**; **`WizardPage`** root includes **`flex-1 min-w-0 min-h-screen`**. **`AppLayout`** nested `RouterView` uses **`v-slot` + `<component :is="Component" :key="route.fullPath">`** so each child route remounts cleanly. Full-height pages use `flex flex-col flex-1 min-h-0` on their roots and `min-h-0` on inner scroll areas.
+
 ---
 
 ## Phase 9 — First-Run Wizard
@@ -347,8 +349,7 @@ This phase is about learning the toolchain, not building features.
 3. Recurring transactions management
 4. Accounts management page
 5. Categories and envelopes management (separate **Categories** and **Envelopes** tabs on Finance)
-6. Budget plans page (recurring and one-off plan creation)
-7. Budget vs actual report view
+6. ~~Budget plans page~~ / ~~Budget vs actual on Finance~~ — envelope and category budgeting moved to dedicated routes in **Phase 15** (`/budget`, `/category-budget`); legacy **Plans** UI may still exist in API/modals where linked from other flows
 
 **Implemented:**
 - `src/api/client.ts` — added `apiPatch`, `apiDelete` helpers; added `TransactionListOut`, `CategoryOut`, `EnvelopeOut` (`parent_id`, `display_path`, optional `system_role`), `PayeeOut`, `RecurrenceOut`, `PlanOut` interfaces; added `recurrence_id` field to `TransactionCreate`
@@ -365,9 +366,7 @@ This phase is about learning the toolchain, not building features.
   - **Categories**: list with add/edit/delete, colour-coded by income/expense type
   - **Envelopes**: hierarchical list (`FolderTree` tab icon), tree order with local segment labels + indent; user rows: **delete** previews subtree via API + **`ConfirmDialog`**; **Built-in** system rows (no delete)
   - **Recurring**: table of recurrences with frequency/next-due/end-date, edit/delete
-- `src/pages/BudgetPage.vue` — full 2-tab implementation:
-  - **Plans**: plans grouped in **envelope tree order** with indented headers (`envelopeTreeSegment`); type/period/amount/start date; add/edit/delete
-  - **vs Actual**: current-month envelope budget table — planned, spent, remaining, % progress bar (green/amber/red); rows ordered like the envelope tree with indent; totals row at the bottom
+- `src/pages/BudgetPage.vue` — **Envelope budget** (Phase 15): **Worksheet** tab — `GET/PUT /envelope-budget/sheet`; income rows + hierarchical expense lines (structural groups, preorder, collapse); autosave; **vs Actual** tab — planning-period envelope table (planned / spent / remaining / progress) from dashboard slice + period transactions; worksheet transaction chevron is **per expense row** (same envelope can appear on multiple lines; expansion state keyed by row index, remapped by stable `id` on reorder/save). **TanStack Query:** show worksheet when cached **`data` (`sheet`) exists**, not only when `isLoading` is false (avoids a stuck “Loading…” after route changes while refetching); `flush: 'sync'` on the sheet → local rows watcher; optional `onMounted` hydration from `queryClient.getQueryData` if `sheet` is still unset. **`CategoryBudgetPage.vue`** — entries list uses the same **data-first** loading pattern and `flush: 'sync'` on the entries watcher.
 
 ---
 
@@ -417,7 +416,7 @@ This phase is about learning the toolchain, not building features.
    - `target/release/bundle/msi/rMoney_0.1.0_x64_en-US.msi` (WiX installer)
    - `target/release/bundle/nsis/rMoney_0.1.0_x64-setup.exe` (NSIS installer)
 6. ⏳ Android build — prerequisites documented in `docs/android-build.md`; requires Android Studio + SDK + NDK + Rust Android targets. Run `npm run tauri android init` once the SDK is available. Android app connects to a backend on the local network (no bundled backend in v1.0).
-7. ✅ GitHub Releases API URL set in `frontends/app-full/src/composables/useUpdateCheck.ts` — `https://api.github.com/repos/Aitzgorri/rMoney/releases/latest`
+7. ✅ GitHub Releases API URL set in `frontends/app-full/src/composables/useUpdateCheck.ts` — `https://api.github.com/repos/Aitzgorri/rMoney_cursor/releases/latest`
 
 **Key files changed:**
 - `src-tauri/tauri.conf.json` — complete production configuration
@@ -429,7 +428,7 @@ This phase is about learning the toolchain, not building features.
 **Update mechanism (already implemented in previous step):**
 
 The app uses an in-app notification approach — no code signing, no auto-install, works on all platforms:
-- `src/composables/useUpdateCheck.ts` — fetches `https://api.github.com/repos/Aitzgorri/rMoney/releases/latest`, compares semver with the current version, returns `{ available, latestVersion, releaseUrl }`; errors are silently ignored
+- `src/composables/useUpdateCheck.ts` — fetches `https://api.github.com/repos/Aitzgorri/rMoney_cursor/releases/latest`, compares semver with the current version, returns `{ available, latestVersion, releaseUrl }`; errors are silently ignored
 - `src/stores/app.ts` — `checkUpdate(currentVersion)` (called once per session after the first successful health ping), `dismissUpdate()`; state: `updateAvailable`, `latestVersion`, `releaseUrl`, `updateDismissed`
 - `src/layouts/AppLayout.vue` — dismissible amber banner below the offline banner: shows "rMoney v{x} is available — Download"; clicking Download opens the GitHub release in the system browser (via `tauri-plugin-opener` in Tauri, `window.open` in browser dev mode)
 - `tauri-plugin-opener` — registered in `Cargo.toml`, `lib.rs`, `capabilities/default.json`, and `package.json`; enables opening external URLs in the system browser from within the Tauri webview
@@ -452,7 +451,7 @@ The app uses an in-app notification approach — no code signing, no auto-instal
 
 ## Phase 15 — Enhancements
 
-**Status:** ✅ Complete — items **1–12** implemented (see [`user-stories.md`](user-stories.md))
+**Status:** ✅ Complete — items **1–13** implemented (see [`user-stories.md`](user-stories.md))
 
 **Goal**: Specify needed features in detail
 
@@ -473,7 +472,8 @@ The app uses an in-app notification approach — no code signing, no auto-instal
 9. ✅ Default example categories on **empty** DB at startup (`services/default_categories.py`, `main._ensure_default_categories_db` after envelopes)
 10. ✅ Envelope crediting — `TransactionType.envelope_transfer`, `source_envelope_id`, **`account_id` null** on envelope-only rows, `services/envelope_balance.py`, `EnvelopeOut.available_balance` (may be negative; transfers not blocked by low balance), `GET /transactions/?envelope_id=` matches source or destination; Alembic `g0a1b2c3d4e5`, `i0j1k2l3m4n5` — [`user-stories.md`](user-stories.md) story 10
 11. ✅ Planning / reporting time period — `settings.planning_period_start_day`, `services/planning_period.py`, `GET /dashboard/` period bounds + docs; Alembic `h0b1c2d3e4f5` — story 11
-12. ⬜ Dashboard update (envelope widget, settings modal, collapse, totals) — story 12
+12. ✅ Dashboard update (envelope widget, settings modal, collapse, totals) — story 12
+13. ✅ Budgeting — dual surfaces: **category** budget (`/category-budget`, API `/category-budget/*`) and **envelope** worksheet (`/budget`, `/envelope-budget/*`); publish to recurring income / monthly envelope transfers — story 13
 
 ---
 

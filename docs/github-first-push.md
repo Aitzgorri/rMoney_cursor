@@ -5,7 +5,7 @@ This project already uses Git locally (integration branch: `develop`). Use the s
 ## 1. Create an empty repository on GitHub
 
 1. Open [github.com/new](https://github.com/new).
-2. Choose a repository name (e.g. `rMoney` or `rmoney`).
+2. Choose a repository name (this project is published as **`rMoney_cursor`** under the `Aitzgorri` account; examples: `rMoney`, `rmoney`).
 3. **Do not** add a README, `.gitignore`, or license if you want a clean first push from this folder.
 4. Click **Create repository**.
 
@@ -29,7 +29,15 @@ git remote add origin git@github.com:OWNER/REPO.git
 git push -u origin develop
 ```
 
-If `origin` already exists and points elsewhere:
+If `origin` already exists and points elsewhere (for example after renaming the repo on GitHub):
+
+```powershell
+git remote set-url origin https://github.com/OWNER/REPO.git
+# or SSH: git remote set-url origin git@github.com:OWNER/REPO.git
+git push -u origin develop
+```
+
+To replace the remote entirely:
 
 ```powershell
 git remote remove origin

@@ -20,6 +20,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
     func,
     text,
 )
@@ -156,6 +157,10 @@ class Category(TimestampMixin, Base):
 
     transactions: Mapped[list[Transaction]] = relationship(back_populates="category")
     plans: Mapped[list[Plan]] = relationship(back_populates="category")
+    budget_entries: Mapped[list["CategoryBudgetEntry"]] = relationship(
+        back_populates="category",
+        cascade="all, delete-orphan",
+    )
 
 
 class Envelope(TimestampMixin, Base):
@@ -203,6 +208,14 @@ class Envelope(TimestampMixin, Base):
         foreign_keys="Transaction.envelope_id",
     )
     plans: Mapped[list[Plan]] = relationship(back_populates="envelope")
+    budget_incomes: Mapped[list["EnvelopeBudgetIncome"]] = relationship(
+        back_populates="envelope",
+        foreign_keys="EnvelopeBudgetIncome.envelope_id",
+    )
+    budget_expenses: Mapped[list["EnvelopeBudgetExpense"]] = relationship(
+        back_populates="envelope",
+        foreign_keys="EnvelopeBudgetExpense.envelope_id",
+    )
 
 
 class Recurrence(TimestampMixin, Base):
@@ -294,3 +307,99 @@ class Plan(TimestampMixin, Base):
 
     category: Mapped[Category | None] = relationship(back_populates="plans")
     envelope: Mapped[Envelope | None] = relationship(back_populates="plans")
+
+
+class CategoryBudgetEntry(TimestampMixin, Base):
+    """Planned amount per category: rolling planning period (``period``) or calendar year."""
+
+    __tablename__ = "category_budget_entries"
+    __table_args__ = (
+        UniqueConstraint(
+            "category_id",
+            "entry_kind",
+            "year_value",
+            name="uq_category_budget_cat_kind_year",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    category_id: Mapped[int] = mapped_column(
+        ForeignKey("categories.id", ondelete="CASCADE"), nullable=False
+    )
+    #: ``period`` = template for user planning period; ``year`` = ``year_value`` calendar year.
+    entry_kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    #: 0 when ``entry_kind == 'period'``; else 2000–9999 calendar year.
+    year_value: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
+
+    category: Mapped[Category] = relationship(back_populates="budget_entries")
+
+
+class EnvelopeBudgetIncome(TimestampMixin, Base):
+    """Envelope worksheet income line (amounts stored as monthly equivalent)."""
+
+    __tablename__ = "envelope_budget_incomes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    #: User-facing cadence: ``monthly`` | ``quarterly`` | ``yearly`` | ``once`` (annual lump).
+    planning_frequency: Mapped[str] = mapped_column(String(20), nullable=False, default="monthly")
+    amount_monthly: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
+    envelope_id: Mapped[int] = mapped_column(
+        ForeignKey("envelopes.id", ondelete="RESTRICT"), nullable=False
+    )
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    recurrence_id: Mapped[int | None] = mapped_column(
+        ForeignKey("recurrences.id", ondelete="SET NULL")
+    )
+    account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="SET NULL")
+    )
+
+    envelope: Mapped[Envelope] = relationship(
+        back_populates="budget_incomes",
+        foreign_keys=[envelope_id],
+    )
+    recurrence: Mapped[Recurrence | None] = relationship()
+    account: Mapped[Account | None] = relationship()
+
+
+class EnvelopeBudgetExpense(TimestampMixin, Base):
+    """Envelope worksheet expense tree; leaves carry ``amount_monthly`` and ``envelope_id``."""
+
+    __tablename__ = "envelope_budget_expenses"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    parent_id: Mapped[int | None] = mapped_column(
+        ForeignKey("envelope_budget_expenses.id", ondelete="CASCADE")
+    )
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    amount_monthly: Mapped[Decimal | None] = mapped_column(Numeric(18, 6))
+    #: monthly | quarterly | yearly — UI aid; persisted transfers are monthly.
+    planning_frequency: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="monthly"
+    )
+    envelope_id: Mapped[int | None] = mapped_column(
+        ForeignKey("envelopes.id", ondelete="RESTRICT")
+    )
+    #: Optional lump transfer (base currency) planned once for this leaf line; parents leave null.
+    one_time_transfer_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 6))
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    recurrence_id: Mapped[int | None] = mapped_column(
+        ForeignKey("recurrences.id", ondelete="SET NULL")
+    )
+
+    parent: Mapped[EnvelopeBudgetExpense | None] = relationship(
+        remote_side="EnvelopeBudgetExpense.id",
+        back_populates="children",
+        foreign_keys=[parent_id],
+    )
+    children: Mapped[list[EnvelopeBudgetExpense]] = relationship(
+        back_populates="parent",
+        cascade="all, delete-orphan",
+    )
+    envelope: Mapped[Envelope | None] = relationship(
+        back_populates="budget_expenses",
+        foreign_keys=[envelope_id],
+    )
+    recurrence: Mapped[Recurrence | None] = relationship()

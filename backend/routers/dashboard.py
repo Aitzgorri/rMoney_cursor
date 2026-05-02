@@ -20,7 +20,7 @@ from database import get_db
 from models.finance import (
     Account,
     Envelope,
-    Plan,
+    EnvelopeBudgetExpense,
     Recurrence,
     Setting,
     Transaction,
@@ -189,18 +189,17 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardOut:
     ]
 
     # ── Envelope budgets (current planning period) ────────────────────────────
-    # Planned: sum of plan amounts whose date range overlaps the period.
+    # Planned: sum of monthly budget amounts from envelope worksheet leaf rows.
     plan_rows = (
         db.query(
-            Plan.envelope_id,
-            func.sum(Plan.amount).label("planned"),
+            EnvelopeBudgetExpense.envelope_id,
+            func.sum(EnvelopeBudgetExpense.amount_monthly).label("planned"),
         )
         .filter(
-            Plan.envelope_id.isnot(None),
-            Plan.start_date <= period_end,
-            (Plan.end_date.is_(None)) | (Plan.end_date >= period_start),
+            EnvelopeBudgetExpense.envelope_id.isnot(None),
+            EnvelopeBudgetExpense.amount_monthly.isnot(None),
         )
-        .group_by(Plan.envelope_id)
+        .group_by(EnvelopeBudgetExpense.envelope_id)
         .all()
     )
     planned_by_envelope: dict[int, Decimal] = {

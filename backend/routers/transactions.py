@@ -71,7 +71,6 @@ def _validate_envelope_transfer_row(
 def _strip_envelope_transfer_aux(tx: Transaction) -> None:
     tx.category_id = None
     tx.payee_id = None
-    tx.recurrence_id = None
     tx.counterparty_account_id = None
 
 

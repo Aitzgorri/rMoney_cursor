@@ -73,6 +73,7 @@ flowchart TD
 **UI/UX requirements:**
 - **Dark mode**: full dark/light theme toggle, respecting the OS default on first launch
 - **Responsive layout**: all views adapt from a large desktop monitor down to a mobile phone screen using Tailwind's responsive utilities
+- **WebView-safe shell height**: `#app` is a flex column with `min-height: 0`; `App.vue` uses a plain **`<RouterView />`** (no root `<component :is>` wrapper). **`AppLayout`** / **`WizardPage`** roots carry **`flex-1 min-h-0 min-w-0`** as needed; `AppLayout` stays **`flex-row`** (sidebar \| main). Nested routes render under **`AppLayout`** with **`<component :is="Component" :key="route.fullPath">`** so each navigation remounts the page and avoids stale instances. `AppLayout` keeps `min-h-0` on `<main>` and the scroll wrapper for nested `overflow-y-auto`.
 - **Accessibility**: keyboard navigation and screen reader support via shadcn-vue's ARIA-compliant components
 - **Confirmation dialogs**: all destructive actions (delete transaction, remove account, clear portfolio) require explicit user confirmation before executing
 
@@ -388,7 +389,9 @@ To confirm the venv is active, the terminal prompt will show `(.venv)` as a pref
 
 ## Version Control (Git)
 
-The project uses Git from day one. The repository root is `rMoney/`.
+The project uses Git from day one. The repository root is `rMoney/` (local checkout folder name may differ).
+
+**GitHub:** `https://github.com/Aitzgorri/rMoney_cursor` (repository name **`rMoney_cursor`**; GitHub redirects from the old name if it was renamed).
 
 ### Repository Structure
 

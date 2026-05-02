@@ -71,7 +71,6 @@ class TransactionCreate(BaseModel):
                     "account_id": None,
                     "category_id": None,
                     "payee_id": None,
-                    "recurrence_id": None,
                     "counterparty_account_id": None,
                 }
             )

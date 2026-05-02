@@ -14,7 +14,7 @@
 // Public repo latest release (GitHub REST). If there is no release yet, or
 // the request fails, checkForUpdate() returns { available: false } quietly.
 const GITHUB_RELEASES_API =
-  'https://api.github.com/repos/Aitzgorri/rMoney/releases/latest'
+  'https://api.github.com/repos/Aitzgorri/rMoney_cursor/releases/latest'
 
 export interface UpdateInfo {
   available: boolean

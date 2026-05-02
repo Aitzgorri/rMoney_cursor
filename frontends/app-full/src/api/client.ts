@@ -79,6 +79,22 @@ export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
   return res.json() as Promise<T>
 }
 
+export async function apiPut<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(`${baseUrl()}${path}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) {
+    const detail = await res.text()
+    throw new ApiError(
+      res.status,
+      humanizeApiErrorBody(detail) || `PUT ${path} failed: ${res.status}`,
+    )
+  }
+  return res.json() as Promise<T>
+}
+
 export async function apiDelete(path: string): Promise<void> {
   const res = await fetch(`${baseUrl()}${path}`, { method: 'DELETE' })
   if (!res.ok && res.status !== 204) {
@@ -260,6 +276,20 @@ export interface PayeeOut {
   updated_at: string
 }
 
+/** Earliest linked transaction for this recurrence (list/detail); explains what repeats. */
+export interface RecurrenceSampleTransaction {
+  type: 'income' | 'expense' | 'transfer' | 'envelope_transfer'
+  amount: string
+  currency: string
+  notes: string | null
+  account_id: number | null
+  category_id: number | null
+  envelope_id: number | null
+  source_envelope_id: number | null
+  payee_id: number | null
+  counterparty_account_id: number | null
+}
+
 export interface RecurrenceOut {
   id: number
   frequency: 'daily' | 'weekly' | 'monthly' | 'yearly'
@@ -267,6 +297,7 @@ export interface RecurrenceOut {
   end_date: string | null
   created_at: string
   updated_at: string
+  sample_transaction?: RecurrenceSampleTransaction | null
 }
 
 export interface PlanOut {
@@ -359,4 +390,70 @@ export interface ImportPreviewOut {
 export interface ImportResultOut {
   inserted: number
   skipped_duplicates: number
+}
+
+/** Phase 15 — category budget */
+export interface CategoryBudgetEntryOut {
+  id: number
+  category_id: number
+  entry_kind: 'period' | 'year'
+  year_value: number
+  amount: string
+  created_at: string
+  updated_at: string
+}
+
+export interface CategoryBudgetReportRowOut {
+  category_id: number
+  category_name: string
+  category_type: string
+  planned: string
+  actual: string
+  variance: string
+}
+
+export interface CategoryBudgetReportOut {
+  view: string
+  calendar_year: number | null
+  period_start: string | null
+  period_end: string | null
+  rows: CategoryBudgetReportRowOut[]
+}
+
+/** Phase 15 — envelope worksheet */
+export interface EnvelopeBudgetIncomeOut {
+  id: number
+  name: string
+  /** monthly | quarterly | yearly | once */
+  planning_frequency: string
+  /** Monthly equivalent (persisted). */
+  amount_monthly: string
+  /** Amount in `planning_frequency` units (computed on read). */
+  amount: string
+  envelope_id: number
+  sort_order: number
+  recurrence_id: number | null
+  account_id: number | null
+  created_at: string
+  updated_at: string
+}
+
+export interface EnvelopeBudgetExpenseOut {
+  id: number
+  parent_id: number | null
+  name: string
+  amount_monthly: string | null
+  planning_frequency: string
+  envelope_id: number | null
+  /** Lump one-time transfer (base currency); leaves only. */
+  one_time_transfer_amount?: string | null
+  sort_order: number
+  recurrence_id: number | null
+  created_at: string
+  updated_at: string
+}
+
+export interface EnvelopeBudgetSheetOut {
+  incomes: EnvelopeBudgetIncomeOut[]
+  expenses: EnvelopeBudgetExpenseOut[]
 }

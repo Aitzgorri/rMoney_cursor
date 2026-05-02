@@ -84,6 +84,73 @@ function transactionAccountLabel(tx: TransactionOut): string {
   return `${from} → ${to}`
 }
 
+/** Map recurrence sample payload to a transaction shape for shared label helpers. */
+function recurrenceSampleAsTx(rec: RecurrenceOut): TransactionOut | null {
+  const s = rec.sample_transaction
+  if (!s) return null
+  return {
+    id: 0,
+    date: '',
+    amount: s.amount,
+    currency: s.currency,
+    type: s.type,
+    notes: s.notes ?? null,
+    category_id: s.category_id,
+    envelope_id: s.envelope_id,
+    source_envelope_id: s.source_envelope_id,
+    account_id: s.account_id,
+    payee_id: s.payee_id,
+    recurrence_id: null,
+    counterparty_account_id: s.counterparty_account_id,
+    created_at: '',
+    updated_at: '',
+  }
+}
+
+function recurrenceTypeLabel(rec: RecurrenceOut): string {
+  const s = rec.sample_transaction
+  if (!s) return '—'
+  if (s.type === 'envelope_transfer') return 'Env. transfer'
+  return s.type.charAt(0).toUpperCase() + s.type.slice(1)
+}
+
+function recurrenceCategoryLabel(rec: RecurrenceOut): string {
+  const tx = recurrenceSampleAsTx(rec)
+  return tx ? transactionCategoryLabel(tx) : '—'
+}
+
+function recurrenceEnvelopeLabel(rec: RecurrenceOut): string {
+  const tx = recurrenceSampleAsTx(rec)
+  return tx ? transactionEnvelopeLabel(tx) : '—'
+}
+
+function recurrenceAccountLabel(rec: RecurrenceOut): string {
+  const tx = recurrenceSampleAsTx(rec)
+  return tx ? transactionAccountLabel(tx) : '—'
+}
+
+function recurrencePayeeLabel(rec: RecurrenceOut): string {
+  const pid = rec.sample_transaction?.payee_id
+  if (pid == null) return '—'
+  return payees.value?.find((p) => p.id === pid)?.name ?? `#${pid}`
+}
+
+function recurrenceNotesPreview(rec: RecurrenceOut, maxLen = 40): string {
+  const n = rec.sample_transaction?.notes?.trim()
+  if (!n) return '—'
+  return n.length <= maxLen ? n : `${n.slice(0, maxLen)}…`
+}
+
+function recurrenceAmountDisplay(rec: RecurrenceOut): { text: string; cls: string } {
+  const tx = recurrenceSampleAsTx(rec)
+  if (!tx) return { text: '—', cls: 'text-gray-400 dark:text-gray-500' }
+  const cur = tx.currency || 'EUR'
+  return {
+    text: `${txAmountPrefix(tx)}${fmt(tx.amount, cur)}`,
+    cls: txAmountClass(tx),
+  }
+}
+
 // ── Transactions tab ──────────────────────────────────────────────────────────
 const PAGE_SIZE = 20
 const txPage    = ref(0)
@@ -210,7 +277,7 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
 </script>
 
 <template>
-  <div class="flex flex-col h-full min-h-0">
+  <div class="flex min-h-0 flex-1 flex-col">
     <!-- ── Page header + Tab bar (shrink-0 + sticky so tabs stay clickable when the page scrolls) ── -->
     <div
       class="shrink-0 sticky top-0 z-20 px-4 sm:px-6 pt-6 pb-0 bg-white dark:bg-gray-900 border-b border-gray-100 dark:border-gray-800"
@@ -513,29 +580,60 @@ const btnDanger    = 'p-1.5 rounded-lg text-red-400 hover:bg-red-50 dark:hover:b
         </div>
         <div class="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden">
           <div v-if="!recurrences || recurrences.length === 0" class="px-5 py-12 text-center text-sm text-gray-400 dark:text-gray-500">No recurring items yet.</div>
-          <table v-else class="w-full text-sm">
-            <thead>
-              <tr class="text-[11px] uppercase tracking-wider text-gray-400 dark:text-gray-500 border-b border-gray-50 dark:border-gray-800">
-                <th class="px-5 py-2.5 text-left font-medium">Frequency</th>
-                <th class="px-5 py-2.5 text-left font-medium">Next due</th>
-                <th class="px-5 py-2.5 text-left font-medium hidden sm:table-cell">End date</th>
-                <th class="px-5 py-2.5 w-16"></th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-gray-50 dark:divide-gray-800">
-              <tr v-for="rec in recurrences" :key="rec.id" class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
-                <td class="px-5 py-3 capitalize text-gray-700 dark:text-gray-300">{{ rec.frequency }}</td>
-                <td class="px-5 py-3 tabular-nums text-gray-500 dark:text-gray-400">{{ rec.next_due_date }}</td>
-                <td class="px-5 py-3 text-gray-400 dark:text-gray-500 hidden sm:table-cell">{{ rec.end_date ?? '—' }}</td>
-                <td class="px-5 py-3">
-                  <div class="flex gap-0.5 justify-end">
-                    <button :class="btnSecondary" aria-label="Edit recurrence" @click="recModal = { open: true, item: rec }"><Pencil class="w-3.5 h-3.5" /></button>
-                    <button :class="btnDanger" aria-label="Delete recurrence" @click="openConfirm('Delete this recurrence?', () => delRec.mutate(rec.id))"><Trash2 class="w-3.5 h-3.5" /></button>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+          <div v-else class="overflow-x-auto">
+            <table class="w-full min-w-[64rem] text-sm">
+              <thead>
+                <tr class="text-[11px] uppercase tracking-wider text-gray-400 dark:text-gray-500 border-b border-gray-50 dark:border-gray-800">
+                  <th class="px-3 py-2.5 text-left font-medium whitespace-nowrap">Type</th>
+                  <th class="px-3 py-2.5 text-right font-medium whitespace-nowrap">Amount</th>
+                  <th class="px-3 py-2.5 text-left font-medium min-w-[7rem] hidden md:table-cell">Account</th>
+                  <th class="px-3 py-2.5 text-left font-medium min-w-[6rem] hidden lg:table-cell">Category</th>
+                  <th class="px-3 py-2.5 text-left font-medium min-w-[10rem]">Envelope / transfer</th>
+                  <th class="px-3 py-2.5 text-left font-medium min-w-[6rem] hidden md:table-cell">Payee</th>
+                  <th class="px-3 py-2.5 text-left font-medium min-w-[7rem] hidden xl:table-cell">Notes</th>
+                  <th class="px-3 py-2.5 text-left font-medium whitespace-nowrap">Frequency</th>
+                  <th class="px-3 py-2.5 text-left font-medium whitespace-nowrap">Next due</th>
+                  <th class="px-3 py-2.5 text-left font-medium whitespace-nowrap hidden sm:table-cell">End</th>
+                  <th class="px-3 py-2.5 w-20"></th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-50 dark:divide-gray-800">
+                <tr v-for="rec in recurrences" :key="rec.id" class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors align-top">
+                  <td class="px-3 py-2.5 text-gray-700 dark:text-gray-300 whitespace-nowrap">{{ recurrenceTypeLabel(rec) }}</td>
+                  <td class="px-3 py-2.5 text-right tabular-nums font-medium whitespace-nowrap" :class="recurrenceAmountDisplay(rec).cls">
+                    {{ recurrenceAmountDisplay(rec).text }}
+                  </td>
+                  <td class="px-3 py-2.5 text-gray-600 dark:text-gray-400 min-w-0 max-w-[10rem] truncate hidden md:table-cell" :title="recurrenceAccountLabel(rec)">
+                    {{ recurrenceAccountLabel(rec) }}
+                  </td>
+                  <td class="px-3 py-2.5 text-gray-600 dark:text-gray-400 min-w-0 max-w-[9rem] truncate hidden lg:table-cell" :title="recurrenceCategoryLabel(rec)">
+                    {{ recurrenceCategoryLabel(rec) }}
+                  </td>
+                  <td class="px-3 py-2.5 text-gray-600 dark:text-gray-400 min-w-0 max-w-[14rem] truncate" :title="recurrenceEnvelopeLabel(rec)">
+                    {{ recurrenceEnvelopeLabel(rec) }}
+                  </td>
+                  <td class="px-3 py-2.5 text-gray-600 dark:text-gray-400 min-w-0 max-w-[8rem] truncate hidden md:table-cell" :title="recurrencePayeeLabel(rec)">
+                    {{ recurrencePayeeLabel(rec) }}
+                  </td>
+                  <td class="px-3 py-2.5 text-gray-500 dark:text-gray-500 min-w-0 max-w-[8rem] truncate hidden xl:table-cell" :title="rec.sample_transaction?.notes?.trim() || ''">
+                    {{ recurrenceNotesPreview(rec) }}
+                  </td>
+                  <td class="px-3 py-2.5 capitalize text-gray-700 dark:text-gray-300 whitespace-nowrap">{{ rec.frequency }}</td>
+                  <td class="px-3 py-2.5 tabular-nums text-gray-500 dark:text-gray-400 whitespace-nowrap">{{ rec.next_due_date }}</td>
+                  <td class="px-3 py-2.5 tabular-nums text-gray-400 dark:text-gray-500 whitespace-nowrap hidden sm:table-cell">{{ rec.end_date ?? '—' }}</td>
+                  <td class="px-3 py-2.5">
+                    <div class="flex gap-0.5 justify-end">
+                      <button :class="btnSecondary" aria-label="Edit recurrence" @click="recModal = { open: true, item: rec }"><Pencil class="w-3.5 h-3.5" /></button>
+                      <button :class="btnDanger" aria-label="Delete recurrence" @click="openConfirm('Delete this recurrence?', () => delRec.mutate(rec.id))"><Trash2 class="w-3.5 h-3.5" /></button>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="px-4 py-2 text-[11px] text-gray-400 dark:text-gray-500 border-t border-gray-50 dark:border-gray-800">
+            Each schedule uses a <span class="font-medium text-gray-600 dark:text-gray-400">linked transaction</span> as the template (amount, account, envelopes, payee, etc.). New schedules get a zero-amount placeholder on your first active account until you edit it under <span class="font-medium">Transactions</span>.
+          </p>
         </div>
       </template>
 

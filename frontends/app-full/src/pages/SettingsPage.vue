@@ -584,9 +584,9 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
 </script>
 
 <template>
-  <div class="flex flex-col h-full">
+  <div class="flex min-h-0 flex-1 flex-col">
     <!-- ── Header + Tabs ─────────────────────────────────────────────────── -->
-    <div class="px-4 sm:px-6 pt-6 pb-0 bg-white dark:bg-gray-900 border-b border-gray-100 dark:border-gray-800">
+    <div class="shrink-0 px-4 sm:px-6 pt-6 pb-0 bg-white dark:bg-gray-900 border-b border-gray-100 dark:border-gray-800">
       <div class="flex items-center gap-3 mb-4">
         <Settings class="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
         <h1 class="text-2xl font-bold tracking-tight">Settings</h1>
@@ -608,7 +608,7 @@ const btnOutline = 'flex items-center gap-2 px-4 py-2 rounded-xl border border-g
       </nav>
     </div>
 
-    <div class="flex-1 overflow-y-auto px-4 sm:px-6 py-6">
+    <div class="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6">
       <div class="max-w-2xl mx-auto space-y-5">
 
         <!-- ═══ GENERAL ═══════════════════════════════════════════════════════ -->

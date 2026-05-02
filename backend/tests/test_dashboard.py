@@ -42,6 +42,24 @@ def _make_plan(client, envelope_id, amount, start_date=None, end_date=None):
     return client.post("/plans/", json=payload).json()
 
 
+def _put_envelope_budget_planned(client, envelope_id, amount_monthly="200.00"):
+    """Phase 15: dashboard ``planned`` comes from envelope worksheet leaf rows."""
+    payload = {
+        "incomes": [],
+        "expenses": [
+            {
+                "name": "Budget line",
+                "amount_monthly": amount_monthly,
+                "envelope_id": envelope_id,
+                "planning_frequency": "monthly",
+                "sort_order": 0,
+            },
+        ],
+    }
+    res = client.put("/envelope-budget/sheet", json=payload)
+    assert res.status_code == 200, res.text
+
+
 # ── Tests: structure ───────────────────────────────────────────────────────────
 
 def test_dashboard_empty_db(client: TestClient):
@@ -216,7 +234,7 @@ def test_recent_transactions_newest_first(client: TestClient):
 def test_envelope_budget_planned_vs_spent(client: TestClient):
     acc = _make_account(client)
     env = _make_envelope(client, "Transport")
-    _make_plan(client, env["id"], "200.00")
+    _put_envelope_budget_planned(client, env["id"], "200.00")
 
     today = str(datetime.date.today())
     # Opening balance before current planning period (ledger before period start).
@@ -285,7 +303,7 @@ def test_envelope_budget_percent_uses_opening_plus_period_deposits(client: TestC
 def test_envelope_spending_outside_month_excluded(client: TestClient):
     acc = _make_account(client)
     env = _make_envelope(client, "Food")
-    _make_plan(client, env["id"], "300.00")
+    _put_envelope_budget_planned(client, env["id"], "300.00")
     # Transaction from last year — must not appear in current month's spent
     _make_transaction(client, acc["id"], "100.00", "expense", envelope_id=env["id"], date="2025-01-01")
 

@@ -24,6 +24,7 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 | 10 | [Envelope crediting](#phase-15-10-envelope-crediting) | ✅ Implemented | `feature/phase-15-envelope-ui` | — | — |
 | 11 | [Planning time period](#phase-15-11-planning-time-period) | ✅ Implemented | `feature/phase-15-envelope-ui` | — | — |
 | 12 | [Dashboard page update](#phase-15-12-dashboard-page-update) | ✅ Implemented | `feature/phase-15-envelope-ui` | — | — |
+| 13 | [Budgeting](#phase-15-13-budgeting) | ✅ Implemented | — | — | — |
 
 ---
 
@@ -72,9 +73,9 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 - `src/utils/envelopes.ts` — **`flattenEnvelopesTree`** (depth-first, siblings A–Z by **local name**); **`envelopeTreeSegment`** for indented row text; **`indentedEnvelopeOptionLabel`** / **`parentEnvelopeChoicesTree`** for modal `<select>`s; **`orderEnvelopeBudgetRows`** for budget tables + dashboard widget; **`envelopeLabel`** for full display path (transaction column, delete copy, aria).
 - `FinancePage.vue` — **Envelopes** tab: tree list with **`envelopeTreeSegment`** + indent; **Transactions** table: **Category** column shows category name only; **Envelope** column uses **`envelopeLabel`** (display path); **Built-in** label instead of delete when `system_role` is set; **`requestDeleteEnvelope`** (subtree **`ConfirmDialog`**, cascade delete when needed) only for non-system rows.
 - `ConfirmDialog.vue` — optional **`title`** prop; message uses **`whitespace-pre-line`** so multi-line deletion lists render correctly.
-- `EnvelopeFormModal.vue`, `TransactionFormModal.vue`, `PlanFormModal.vue` — envelope/parent `<select>`s use **`flattenEnvelopesTree`** + **`indentedEnvelopeOptionLabel`** (NBSP indent); **`BudgetPage.vue`** plan groups and vs-actual table use tree order + indent.
-- `AppLayout.vue` — `min-h-0` on the main column / `<main>` so nested routes (Finance, Dashboard) get a bounded height and content is visible.
-- `DashboardPage.vue` — safe budget `percent_used`, header/contrast, **`v-else`** when the dashboard query is idle; loads **`/envelopes/`** so the budget widget matches Finance tree order/indent.
+- `EnvelopeFormModal.vue`, `TransactionFormModal.vue`, `PlanFormModal.vue` — envelope/parent `<select>`s use **`flattenEnvelopesTree`** + **`indentedEnvelopeOptionLabel`** (NBSP indent); **`BudgetPage.vue`** worksheet (envelope selects) and **vs Actual** envelope table use tree order + indent.
+- **App shell (height chain):** `style.css` — `#app` flex column + `min-height: 0`; `App.vue` — flex wrapper + plain **`RouterView`** (no top-level `<component :is>`); `AppLayout.vue` — **`flex-1 min-w-0 flex-row`**, `min-h-0` on `<main>`, scroll wrapper + nested **`RouterView` v-slot** with **`:key="route.fullPath"`** on the inner `<component :is>` so routes remount after tab switches; **`WizardPage`** — `flex-1 min-w-0 min-h-screen` on the root.
+- `DashboardPage.vue` — safe budget `percent_used`, header/contrast; main content keyed off **cached `data`** when present (TanStack Query v5: avoid gating only on `isLoading` during background refetch); loads **`/envelopes/`** so the budget widget matches Finance tree order/indent.
 - E2E: `tests/e2e/fixtures/api-mocks.ts` — `MOCK_ENVELOPES` includes built-in rows with `system_role`; `GET …/deletion-impact` returns `{ envelopes: [...] }`.
 - Tests: `backend/tests/test_envelopes.py` — hierarchy + system-envelope rules; `backend/tests/test_transactions.py` / `test_dashboard.py` — default envelope assignment; `backend/tests/conftest.py` — seeds system envelopes per test client session.
 
@@ -322,6 +323,61 @@ For each implemented story, **Branch**, **Commit** (short SHA), and **Committed*
 - **Collapse / expand** parent rows (chevron when a descendant also has a budget row in the widget); collapsed ids in **`localStorage`** (`rmoney_dash_env_collapsed_v1`); visibility uses **`envelopeRowHiddenByCollapsedAncestor`** in **`utils/envelopes.ts`**.
 - **Footer** **Total (visible)**: sum of **Used** and **Left** over visible rows only (respects collapse).
 - **`GET/PATCH /settings/`:** **`envelope_usage_dot_rules`** (nested bands + `negative_balance_color`); Settings → General editor; DB column **`settings.envelope_usage_dot_rules_json`**; Alembic `j2k3l4m5n6o7_settings_envelope_usage_dot_rules.py`.
+
+---
+
+### Phase 15 — 13. Budgeting
+
+**Name:** Budgeting
+
+**Description:** As user I want to be able to create two types of budget: Envelope budget and Category budget
+1. Create two separate pages for Envelope budget and Category budget (use the existing Budget page for one of these)
+2. The budget shall be created as follows:
+   1. Category budget
+      1.1. I want to be able to set a plan for each category for either the plan time period or year
+      1.2. I want to be able to see report based on the time period or annually
+      1.3. This category budget is not linked to envelopes. It will compare real income or expenses with these planned income and expenses categories
+   2. Envelope budget
+      2.1. I want to be able to set a plan for regular transfers between envelopes. The default option for the "From" envelope shall be Undistributed income envelope.
+      2.2. To set the transfers, I want a page where I will be able:
+         2.2.1. to add various Income. To define an income I want to write name of the income, amount and envelope. the default envelope shall be Undistributed income.
+            2.2.1.1. The amount shall be formatted in line with the Base currency set in Settings in the General tab. The currency shall not have own field.
+         2.2.2. To add various Expenses. To define an expense I want to write parent expense, name of the expense, amount, frequency and envelope
+            2.2.2.1. The amount shall be formatted in line with the Base currency set in Settings in the General tab. The currency shall not have own field.
+         2.2.3. For expenses which have sub-expenses there can't be set any amounts, but their amounts are calculated as a sum from all the sub-expenses
+         2.2.4. The frequency can be monthly, quarterly, yearly
+            2.2.4.1. Default is monthly
+            2.2.4.2. User inputs amount for one of these frequencies and the others are automatically calculated
+      2.3. The sum of all income and expenses shall be automatically calculated
+      2.4. Income and Expenses shall be in separate widgets. A separate widget shall be also for Envelopes showing how much will be transferred to them monthly / quarterly and yearly.
+         2.4.1. They shall be in the form of table
+      2.5. The difference between Income and Expenses shall be visible and automatically calculated
+         2.5.1. If Income sum will be higher than Expenses it will mean expenses may be risen.
+      2.6. This is basically a plan how to distribute the planned income among envelopes. Ideally the income amount shall be the same as expense amount.
+   3. The new envelope worksheet and category plans replace today’s generic plans
+   4. Incomes will create a regular income which will be added to the transactions on the specified day in defined frequency and from the date as defined.
+      4.1. User will be able to add a new income by manually saving it
+      4.2. User will be able to update an existing income
+   5. Changing any expense shall automatically also calculate the Envelope amount, but shall not be automatically saved, the user has to manually save it.
+   6. Saving, or updating, the expense will result into creation, or update, of a regular envelope transfer
+      6.1. Transfers may not always use Undistributed income as the "From"
+      6.2. User may select another in the confirmation modal when saving or updating the regular transfer, together with the since date.
+   7. Category budget: “year” is calendar year (Jan–Dec)
+   8. Expense hierarchy “parent” - new budget-only tree
+   9. Transfers will be always monthly. The other frequencies are just a visual aid to planning.
+   10. Envelopes only on leaf expenses
+
+
+**Status:** ✅ Implemented
+
+**Branch:** —
+**Commit:** —
+**Committed:** —
+
+**Implementation details**
+
+- **Backend:** `category_budget_entries`, `envelope_budget_incomes`, `envelope_budget_expenses`; `GET/POST/PATCH/DELETE /category-budget/entries`, `GET /category-budget/report`; `GET/PUT /envelope-budget/sheet`, publish endpoints for income and expense lines; dashboard **planned** from envelope worksheet leaf expenses (not generic `Plan`). See Alembic `k1l2m3n4o5p6_phase15_budgeting_tables.py` and routers `category_budget`, `envelope_budget`.
+- **Frontend:** `/budget` — envelope worksheet + vs actual + publish modals; `/category-budget` — category budget entries + vs actual report (period / calendar year). Nav: **Budget**, **Cat. budget**. **Routing / WebView:** app shell uses `#app` + `App.vue` + `AppLayout` `flex` / `min-h-0` chain (see **Phase 15 — 1** frontend bullets) so main content stays visible after tab changes. **Data:** budget/category pages prefer showing UI when **cached query `data` exists** (not `isLoading` alone); envelope sheet watcher uses **`flush: 'sync'`** and a narrow **`onMounted` + `getQueryData`** fallback if `sheet` is unset on remount.
 
 ---
 

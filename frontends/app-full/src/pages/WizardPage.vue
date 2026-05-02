@@ -106,9 +106,8 @@ function goToDashboard() {
 
 <template>
   <div
-    class="min-h-screen bg-linear-to-br from-indigo-50 via-white to-purple-50
-           dark:from-gray-950 dark:via-gray-900 dark:to-indigo-950
-           flex items-center justify-center p-4"
+    class="flex min-w-0 w-full min-h-screen flex-1 items-center justify-center bg-linear-to-br from-indigo-50 via-white to-purple-50 p-4
+           dark:from-gray-950 dark:via-gray-900 dark:to-indigo-950"
   >
     <div class="w-full max-w-lg">
 
